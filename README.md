@@ -4,9 +4,9 @@
 
 CodeNode is a desktop workbench for using a coding agent in a local repository. Ask a question in chat, lay out dependent tasks on the canvas, and open the run record to see which files the agent read, what it changed and which checks passed. Start with “Where does this app start?” or take a change across several files from investigation through verification.
 
-![CodeNode showing project navigation, the workflow canvas and the conversation panel](docs/screenshots/workbench-main-20261127.png)
+![Code review workflow with three parallel checks between a shared start and report](docs/screenshots/code-review-workbench.png)
 
-*Captured on November 27, 2026 from the merged desktop app with the repository’s workflow.cnode example open.*
+*The review starts on the left, splits into implementation, test and edge-case checks, then rejoins at the report. Captured in CodeNode on November 28, 2026.*
 
 ## Why use CodeNode?
 
@@ -28,7 +28,7 @@ npm ci
 npm run dev
 ```
 
-1. **Open a project.** Select a source folder from the project sidebar, or open an existing `.cnode` project. To explore the example pictured above, open this repository’s `workflow.cnode`.
+1. **Open a project.** Select a source folder from the project sidebar, or open an existing `.cnode` project. To explore the example pictured above, open the [code review example](docs/examples/code-review.cnode).
 2. **Connect a model.** Open the model connection control beside the chat input. Choose a provider, supply its API key if needed, and enter the endpoint for a custom provider. Connect, select a model and save the connection. The backend selector also supports installed external agents. [Backend configuration](docs/backends.md)
 3. **Try a question you can verify.** In this repository, ask “Find the Fit Canvas button (适应画布). Which function runs when I click it? Give me the file path.” Open that file to check the answer. For an edit, add the scope and a testable acceptance condition.
 4. **Track a longer task.** Use `/plan` to generate a plan and follow its steps and dependencies on the canvas. For work you want to track across runs, open the overview, create a goal and enter its acceptance criteria. Review the changed files and test output, and respond to requests for approval in the workbench. [Canvas and goals](docs/canvas-and-goals.md)

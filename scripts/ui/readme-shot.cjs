@@ -10,10 +10,10 @@
  *
  * 可用环境变量：
  *   SHOT_PROMPT  有值 → 走「Agent 对话态」：经 UI 真实发送 → 等 Run 结束 → 截图
- *   SHOT_OUT     输出路径（默认 docs/screenshots/codenode-canvas.png / agent-chat.png）
+ *   SHOT_OUT     输出路径（默认 docs/screenshots/code-review-workbench.png / agent-chat.png）
  *   SHOT_WAIT_S  等待 Run 结束的上限秒数（默认 180）
  *
- * 做法：① 往 localStorage 种一条「最近打开」= 仓库自带示例工程 workflow.cnode；
+ * 做法：① 往 localStorage 种一条「最近打开」= 用于截图的示例工程；
  *       ② 重载渲染层，点该条目走**真实**打开工程链路；
  *       ③ 断言画布有真实节点、已离开启动门禁页、节点都在可见视口内；
  *          对话态额外断言：assistant 消息已完成、有工具调用记录、画布节点数增加（即真的改图了）。
@@ -30,15 +30,15 @@ const path = require('node:path');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ROOT = path.join(__dirname, "../..");
 const DEST = path.join(ROOT, 'docs', 'screenshots');
-const DEMO = path.join(ROOT, 'workflow.cnode');
-
 const PROMPT = String(process.env.SHOT_PROMPT || '').trim();
+const HERO = !PROMPT;
+const DEMO = path.join(ROOT, HERO ? 'docs/examples/code-review.cnode' : 'workflow.cnode');
 const WAIT_S = Number(process.env.SHOT_WAIT_S || 180);
 /** 示例工程的原始字节：对话态会被 Agent 改动并落盘，出图后还原，避免截图脚本污染仓库 */
 const DEMO_ORIGINAL = fs.existsSync(DEMO) ? fs.readFileSync(DEMO) : null;
 const OUT = process.env.SHOT_OUT
   ? path.resolve(ROOT, process.env.SHOT_OUT)
-  : path.join(DEST, PROMPT ? 'agent-chat.png' : 'codenode-canvas.png');
+  : path.join(DEST, PROMPT ? 'agent-chat.png' : 'code-review-workbench.png');
 
 let win = null;
 app.on('browser-window-created', (_e, w) => {
@@ -53,7 +53,7 @@ app.whenReady().then(async () => {
     if (!win) throw new Error('未拿到应用窗口');
     win.show();
     try {
-      win.setSize(1600, 1000);
+      win.setSize(HERO ? 1280 : 1600, HERO ? 780 : 1000);
     } catch {
       /* 尺寸设置失败不影响截图 */
     }
@@ -78,7 +78,7 @@ app.whenReady().then(async () => {
     // ① 种「最近打开」（真实链路入口），然后重载让工作台读到它
     await pollJs('!!window.__codenodeProject', 30000, '渲染层 bootstrap');
     const seed = JSON.stringify([
-      { root: ROOT, file: DEMO, name: path.basename(DEMO), openedAt: Date.now() },
+      { root: path.dirname(DEMO), file: DEMO, name: path.basename(DEMO), openedAt: Date.now() },
     ]);
     await js(`(()=>{ localStorage.setItem('codenode.recentProjects', ${JSON.stringify(seed)}); return true; })()`);
     await win.webContents.reload();
@@ -100,6 +100,10 @@ app.whenReady().then(async () => {
       console.log('示例工程已打开');
     }
     await pollJs(`!!document.querySelector('.canvas-wrap')`, 60000, '进入工作台');
+    await pollJs(`window.__codenodeProject.getState().projectFile === ${JSON.stringify(DEMO)}`, 15000, '打开指定示例工程');
+    if (HERO) {
+      await js('window.__codenodeUi.setState({ conversationOpen: false })');
+    }
     await sleep(3000);
 
     const readState = () =>
@@ -116,6 +120,9 @@ app.whenReady().then(async () => {
           // 现在「显示全部节点」会缩到 25%~45%，合法节点在屏幕上可能只有几十像素，会被误判成出界。
           return r.left >= hr.left - 1 && r.top >= hr.top - 1 && r.right <= hr.right + 1 && r.bottom <= hr.bottom + 1 && r.width > 2 && r.height > 2;
         }).length;
+        const rects = nodes.map(node => node.getBoundingClientRect());
+        const overlap = rects.some((a, i) => rects.slice(i + 1).some(b =>
+          a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom));
         const chat = window.__codenodeChat && window.__codenodeChat.getState();
         const sess = window.__codenodeSession && window.__codenodeSession.getState();
         const msgs = (sess && sess.messages) || [];
@@ -124,7 +131,7 @@ app.whenReady().then(async () => {
           projectOpen: !!window.__codenodeProject.getState().root,
           workspace: !!document.querySelector('.canvas-wrap'),
           nodes: nodes.length,
-          inView,
+          inView, overlap,
           canvas: { w: Math.round(hr.width), h: Math.round(hr.height), left: Math.round(hr.left) },
           transform: vp ? vp.style.transform : null,
           edges: document.querySelectorAll('.react-flow__edge').length,
@@ -156,7 +163,11 @@ app.whenReady().then(async () => {
       const deadline = Date.now() + WAIT_S * 1000;
       let last = null;
       while (Date.now() < deadline) {
-        await sleep(3000);
+        await pollJs(`window.__codenodeProject.getState().projectFile === ${JSON.stringify(DEMO)}`, 15000, '打开指定示例工程');
+    if (HERO) {
+      await js('window.__codenodeUi.setState({ conversationOpen: false })');
+    }
+    await sleep(3000);
         last = await readState();
         if (last.assistantStatus === 'done' || last.assistantStatus === 'error') break;
         if (!last.sending && last.assistantStatus && last.assistantStatus !== 'running') break;
@@ -205,6 +216,11 @@ app.whenReady().then(async () => {
       failures.push('适应视图后仍有节点在视口外（' + fitState.inView + '/' + fitState.nodes + '）');
     }
 
+    if (HERO && (fitState?.overlap || fitState?.nodes !== 5 || fitState?.edges !== 6)) {
+      failures.push('审查示例需要 5 个互不重叠的节点和 6 条可见连线');
+    }
+
+    if (failures.length) throw new Error('截图未通过布局检查');
     fs.mkdirSync(path.dirname(OUT), { recursive: true });
     const raw = await win.webContents.capturePage();
     const img = raw.getSize().width > 1600 ? raw.resize({ width: 1600 }) : raw;
