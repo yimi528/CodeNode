@@ -18,9 +18,9 @@ async function run(enabled) {
   fs.writeFileSync(path.join(root, 'big.txt'), body);
   fs.writeFileSync(path.join(root, 'small.txt'), 'RECENT MUST STAY EXACT');
   const stub = installScriptedModel([
-    { toolCalls: [{ id: 'big', name: 'read_file', args: { path: 'big.txt', maxChars: 48000 } }] },
-    { toolCalls: [{ id: 'small', name: 'read_file', args: { path: 'small.txt' } }] },
-    { toolCalls: [{ id: 'retrieve', name: 'read_file', args: { path: 'big.txt', maxChars: 48000 } }] },
+    { toolCalls: [{ id: 'big', name: 'file_ops', args: { kind: 'read', path: 'big.txt', maxChars: 48000 } }] },
+    { toolCalls: [{ id: 'small', name: 'file_ops', args: { kind: 'read', path: 'small.txt' } }] },
+    { toolCalls: [{ id: 'retrieve', name: 'file_ops', args: { kind: 'read', path: 'big.txt', maxChars: 48000 } }] },
     { content: '完成' },
   ], { loopLast: false });
   const fetch = global.fetch;
@@ -30,6 +30,7 @@ async function run(enabled) {
       const messages = JSON.parse(String(init.body)).messages;
       const snapshot = messages.find(m => m.tool_call_id === 'big');
       assert.ok(snapshot.content.startsWith(MARKER));
+      assert.match(snapshot.content, /调用 file_ops，kind=read/);
       const metadata = JSON.parse(snapshot.content.slice(MARKER.length).split('\n')[0]);
       snapshotPath = metadata.path;
       assert.equal(metadata.sourceSha256, 'sha256:' + createHash('sha256').update(body).digest('hex'));

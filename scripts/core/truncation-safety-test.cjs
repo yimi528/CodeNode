@@ -20,7 +20,7 @@ const path = require('path');
 
 const agent = require("../../electron/agent.cjs");
 const sandbox = require("../../electron/sandbox.cjs");
-const toolkit = require("../../electron/tools/toolkit.cjs");
+const { AgentToolRegistry } = require("../../electron/tools/registry.cjs");
 const { AgentToolResult } = require("../../electron/tools/result.cjs");
 const { AgentToolContext } = require("../../electron/tools/context.cjs");
 const { installScriptedModel } = require("../lib/scripted-model.cjs");
@@ -40,11 +40,7 @@ sandbox.setDefaultPolicy(policy);
 /** 注册一个「一旦被执行就会被计数」的工具：参数不完整时它必须 0 次执行 */
 let spyRuns = 0;
 function makeRegistry() {
-  const registry = toolkit.buildDefaultRegistryWithConfig({
-    projectRoot: root,
-    ragEnabled: false,
-    toolsAllowed: ['read_file', 'write_file'],
-  });
+  const registry = new AgentToolRegistry();
   // 注意：schema 里**故意不写 required** —— 这样「参数被截断 → parseToolArgs 得到 {} → schema 校验通过」
   // 就真的会把工具执行起来（如果只靠 registry 的 required 校验兜底，这条用例就被 schema 挡住了，
   // 测不出「截断参数必须拒绝执行」这个性质本身）。

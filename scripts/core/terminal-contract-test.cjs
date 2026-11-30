@@ -37,12 +37,18 @@ const { resourceKeysFor } = require('../../electron/tools/leases.cjs');
     const controller = new AbortController();
     const context = new AgentToolContext({ projectRoot: app, accessRoot: root, benchmarkContainer: true, sandbox: policy, signal: controller.signal, confirm: async () => true });
     const sh = await exec({ command: "printf '%s\\n' 'a b' \"c d\" | head -1 > 'result file.txt' && cat 'result file.txt'" }, context);
-    assert.equal(sh.ok, true, sh.text); assert.equal(sh.data.exitCode, 0); assert.equal(sh.data.output, 'a b\n');
-    assert.equal(sh.data.executionMode, 'shell'); assert.equal(path.resolve(sh.data.cwd), app);
-    assert.equal(fs.readFileSync(path.join(app, 'result file.txt'), 'utf8'), 'a b\n');
-    const changed = await exec({ mode: 'shell', command: 'pwd', cwd: '../other' }, context);
+    if (process.platform === 'win32') {
+      assert.equal(sh.ok, false);
+      assert.match(sh.text, /仅在 POSIX/);
+    } else {
+      assert.equal(sh.ok, true, sh.text); assert.equal(sh.data.exitCode, 0); assert.equal(sh.data.output, 'a b\n');
+      assert.equal(sh.data.executionMode, 'shell'); assert.equal(path.resolve(sh.data.cwd), app);
+      assert.equal(fs.readFileSync(path.join(app, 'result file.txt'), 'utf8'), 'a b\n');
+    }
+    const cwdArgs = { mode: 'argv', program: process.execPath, args: ['-p', 'process.cwd()'] };
+    const changed = await exec({ ...cwdArgs, cwd: '../other' }, context);
     assert.equal(changed.data.cwd, path.join(root, 'other'));
-    assert.equal((await exec({ command: 'pwd' }, context)).data.cwd, app);
+    assert.equal((await exec(cwdArgs, context)).data.cwd, app);
     const written = await registry.execute('write_file', { path: 'parallel_linear.py', content: 'x = 1\n' }, context);
     assert.equal(written.ok, true, written.text); assert.equal(fs.existsSync(path.join(app, 'parallel_linear.py')), true); assert.equal(fs.existsSync(path.join(root, 'parallel_linear.py')), false);
     const external = path.join(root, 'other', 'data.txt');
@@ -51,12 +57,21 @@ const { resourceKeysFor } = require('../../electron/tools/leases.cjs');
     fs.writeFileSync(external, 'modified'); assert.equal(await matchesCurrentFile(context, { path: external }, read), false);
     const options = { projectRoot: app, accessRoot: root };
     assert.deepEqual(resourceKeysFor('write_file', { path: 'parallel_linear.py' }, options), resourceKeysFor('write_file', { path: path.join(app, 'parallel_linear.py') }, options));
-    fs.symlinkSync(os.tmpdir(), path.join(app, 'escape'));
+    fs.symlinkSync(os.tmpdir(), path.join(app, 'escape'), process.platform === 'win32' ? 'junction' : 'dir');
     assert.equal((await registry.execute('write_file', { path: 'escape/denied.txt', content: 'no' }, context)).ok, false);
-    fs.writeFileSync(path.join(app, '.env'), 'SECRET=fixture'); fs.symlinkSync(path.join(app, '.env'), path.join(app, 'innocent.txt'));
-    assert.equal((await registry.execute('read_file', { path: 'innocent.txt' }, context)).ok, false);
+    fs.writeFileSync(path.join(app, '.env'), 'SECRET=fixture');
+    assert.equal((await registry.execute('read_file', { path: '.env' }, context)).ok, false);
+    const fileLink = path.join(app, 'innocent.txt');
+    try {
+      fs.symlinkSync(path.join(app, '.env'), fileLink, 'file');
+    } catch (error) {
+      if (process.platform !== 'win32' || !['EPERM', 'EACCES'].includes(error.code)) throw error;
+    }
+    if (fs.existsSync(fileLink)) {
+      assert.equal((await registry.execute('read_file', { path: 'innocent.txt' }, context)).ok, false);
+    }
     assert.equal((await registry.execute('write_file', { path: '.codenode/approvals.json', content: '{}' }, context)).ok, false);
-    const bg = await exec({ command: "printf 'background'", async: true, cwd: '../other' }, context);
+    const bg = await exec({ mode: 'argv', program: process.execPath, args: ['-e', 'process.stdout.write("background")'], async: true, cwd: '../other' }, context);
     assert.equal(bg.ok, true, bg.text);
     const done = await registry.execute('poll_job', { jobId: bg.data.jobId, waitSeconds: 1 }, context);
     assert.equal(done.data.exitCode, 0, done.text); assert.equal(done.data.cwd, path.join(root, 'other')); assert.equal(done.data.output, 'background');

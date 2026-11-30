@@ -30,7 +30,7 @@ assert.ok(lines('src/styles.css') <= 20, 'desktop stylesheet must remain an orde
 /** @type {Array<[string, number]>} */
 const stylesheetSections = [
   ['base', 1100], ['inspector', 260], ['workbench-frame', 520], ['workbench-dock', 330], ['workbench', 1300],
-  ['components/ProjectGate', 620], ['components/ErrorBoundary', 120], ['components/RunReplayPanel', 120],
+  ['workbench-glass', 220], ['components/ErrorBoundary', 120], ['components/RunReplayPanel', 120],
   ['components/ToolDialog', 240], ['components/ModelManager', 240], ['components/side/SidePanel', 1050],
 ];
 for (const [file, limit] of stylesheetSections) {

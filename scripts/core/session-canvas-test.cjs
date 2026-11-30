@@ -200,6 +200,7 @@ async function main() {
   useProjectStore.setState({ root: path.dirname(projectFile), projectFile, loadRoot: async () => {} });
   let encoded = null;
   global.window = { codenode: {
+    listProject: async () => ({ ok: true, files: [] }),
     saveProject: async (_target, payload) => {
       encoded = cnode.encodeCnode(payload);
       return { ok: true, filePath: projectFile };
@@ -210,7 +211,8 @@ async function main() {
   assert.equal(cnode.decodeCnode(encoded).canvases.memoryConversationId, persistentId);
   assert.equal(cnode.decodeCnode(encoded).canvases.memoryTaskEpoch, persistentEpoch);
   useSessionStore.getState().reset();
-  await projectActions.openProjectFile();
+  useProjectStore.setState({ root: null, projectFile: null });
+  assert.equal(await projectActions.openProjectFile(), true);
   assert.equal(useSessionStore.getState().memoryConversationId, persistentId, '工程重载后仍使用同一记忆会话 ID');
   assert.equal(useSessionStore.getState().memoryTaskEpoch, persistentEpoch, '工程重载后保留任务代');
 

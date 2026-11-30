@@ -57,7 +57,7 @@ const baseCfg = { tools: { toolsEnabled: true, toolsAllowed: [], toolsDeny: [] }
   const readOnly = toolkit.buildDefaultRegistryWithConfig({ toolsEnabled: true, ragEnabled: true, role: 'explorer' });
   assert.strictEqual(readOnly.contains('write_file'), false);
   // 白名单来自角色契约（单一来源，S9）
-  assert.deepStrictEqual(builder.listTools().map((t) => t.name).sort(), roles.roleTools('builder').slice().sort());
+  assert.deepStrictEqual(builder.registeredExecutorNames().sort(), roles.roleTools('builder').slice().sort());
 
   const model = new GraphModel({
     root: {

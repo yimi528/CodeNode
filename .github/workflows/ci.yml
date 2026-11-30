@@ -1,10 +1,9 @@
 name: CodeNode CI
 
-# yimi-branch 是交付开发线：push 时跑完整验证与三平台打包；进入 main 的 PR 也跑同一套。
-# main 合入后的稳定线由 production-gate 负责，避免同一 SHA 重复跑两套相同离线门禁。
+# main 的推送和 PR 都跑三平台验证与打包。production-gate 负责真实模型和手动发布门禁。
 on:
   push:
-    branches: [yimi-branch]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:

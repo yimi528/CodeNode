@@ -96,10 +96,16 @@ async function main() {
           assert.equal(result.executionOk, true, result.output); workflowView = result.state;
           const request = stub.seen.find(item => item.kind !== 'intent');
           assert.match(String(request.messages[0].content), /DEMO_PRD/);
-          const names = request.body.tools.map(tool => tool.function.name);
+          const actions = name => request.body.tools.find(tool => tool.function.name === name)?.function.parameters.properties.kind.enum || [];
           assert.ok(request.body.max_tokens <= 512, 'canvas role respects existing role output budget');
-          if (['explorer', 'reviewer'].includes(node.data.trellis.role)) { assert.ok(!names.includes('write_file')); assert.ok(!names.includes('execute_shell')); }
-          if (node.data.trellis.role === 'verifier') { assert.ok(names.includes('execute_shell')); assert.ok(!names.includes('write_file')); }
+          if (['explorer', 'reviewer'].includes(node.data.trellis.role)) {
+            assert.ok(!actions('file_ops').includes('write'));
+            assert.ok(!actions('terminal').includes('run'));
+          }
+          if (node.data.trellis.role === 'verifier') {
+            assert.ok(actions('terminal').includes('run'));
+            assert.ok(!actions('file_ops').includes('write'));
+          }
           assert.equal(trellis.readTask(root, taskPath).status, 'in_progress');
         } finally { stub.restore(); }
       }

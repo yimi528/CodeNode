@@ -1,7 +1,7 @@
 name: production-gate
 
-# main 是默认集成线：合入后跑生产门禁；PR 事件只承载可选的真实模型子集，
-# 离线门禁与打包由 CodeNode CI 负责，避免同一 PR 重复三平台全量回归。
+# main 的推送和 PR 运行可选的真实模型子集。离线回归和打包由 CodeNode CI 负责，
+# 手动运行生产门禁时仍独立验证三平台。
 on:
   push:
     branches: [main]
@@ -93,7 +93,7 @@ jobs:
   gate:
     name: Gate (${{ matrix.os }})
     needs: credentials
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:

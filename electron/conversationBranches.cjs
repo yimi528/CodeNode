@@ -57,7 +57,7 @@ async function ownerOf(root, options) {
   const common = await git(absolute, ['rev-parse', '--path-format=absolute', '--git-common-dir'], options);
   if (path.basename(common) !== '.git') throw Error('会话分支需要具有 .git 目录的普通仓库');
   const owner = fs.realpathSync(path.dirname(common));
-  if (absolute !== owner && !worktree.isManagedPath(owner, absolute)) throw Error('当前目录不是仓库根目录或受管工作树');
+  if (worktree.normalizePath(absolute) !== worktree.normalizePath(owner) && !worktree.isManagedPath(owner, absolute)) throw Error('当前目录不是仓库根目录或受管工作树');
   return owner;
 }
 function projection(owner) {
@@ -141,7 +141,7 @@ async function compare(root, id, options) {
 }
 async function previewAdopt(root, id, options) {
   const state = await list(root, options), branch = state.branches.find(item => item.id === id);
-  if (fs.realpathSync(root) !== state.owner) throw Error('请先切回主工作区，再采用方案');
+  if (worktree.normalizePath(root) !== worktree.normalizePath(state.owner)) throw Error('请先切回主工作区，再采用方案');
   if (!branch?.available || branch.status === 'archived') throw Error('方案不可采用');
   const preview = await worktree.inspectMerge(state.owner, branch.slug, options);
   if (!preview.ok) throw Error(preview.message);
@@ -160,7 +160,7 @@ async function previewAdopt(root, id, options) {
 async function adopt(root, id, input, options) {
   const owner = await ownerOf(root, options);
   return serialize(owner, async () => {
-    if(fs.realpathSync(root)!==owner)throw Error('请先切回主工作区');
+    if (worktree.normalizePath(root) !== worktree.normalizePath(owner)) throw Error('请先切回主工作区');
     const state = await list(root, options), branch = state.branches.find(item => item.id === id);
     const preview=state.previews[input?.token];
     if(!branch?.available||branch.status!=='active'||preview?.id!==id)throw Error('采用预览无效，请重新预览');

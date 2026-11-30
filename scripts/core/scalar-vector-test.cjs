@@ -65,7 +65,8 @@ async function main() {
   // ---- 3. query_scalars 工具（注册 + 端到端） ----
   const standaloneRegistry = toolkit.buildDefaultRegistryWithConfig({ projectRoot: root, ragEnabled: false });
   assert.ok(standaloneRegistry.contains('query_scalars'), '关闭 RAG 后基础标量工具仍然可用');
-  assert.ok(!standaloneRegistry.contains('retrieve_context'), '关闭 RAG 后可选检索工具被移除');
+  const retrievalModes = registry => registry.listTools().find(tool => tool.name === 'retrieve_context')?.inputSchema.properties.mode.enum;
+  assert.deepEqual(retrievalModes(standaloneRegistry), ['exact'], '关闭 RAG 后合并的检索入口仍支持精确标量查询');
   const standaloneContext = new AgentToolContext({ projectRoot: root, scalarStore: store2, ragConfig: { enabled: false } });
   const standalone = await standaloneRegistry.execute('query_scalars', { key: 'node:n1:prompt' }, standaloneContext);
   assert.equal(standalone.ok, true);
@@ -74,7 +75,7 @@ async function main() {
   assert.ok(prefixResult.data.items.length >= 3);
   clearScalarCache();
   const registry = toolkit.buildDefaultRegistryWithConfig({ toolsEnabled: true, ragEnabled: true });
-  assert.ok(registry.listTools().some((t) => t.name === 'query_scalars'), '应注册 query_scalars');
+  assert.ok(retrievalModes(registry).includes('exact'), '开启 RAG 后仍应提供精确标量查询');
   const toolContext = new AgentToolContext({ projectRoot: root, scalarStore: getScalarStore(root), ragConfig: { enabled: true } });
   const qr = await registry.execute('query_scalars', { key: 'node:n1' }, toolContext);
   assert.strictEqual(qr.ok, true);

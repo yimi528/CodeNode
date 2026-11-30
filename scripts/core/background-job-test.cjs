@@ -2,8 +2,8 @@
 
 /**
  * 长任务后台执行 + 轮询回归测试：
- * - execute_shell async=true 应立即返回 jobId（不阻塞前台）
- * - poll_job 可轮询到 running → done，并取得退出码/输出
+ * - terminal.run async=true 应立即返回 jobId（不阻塞前台）
+ * - terminal.poll 可轮询到 running → done，并取得退出码/输出
  * - 任务结束后 job 被清理
  */
 const assert = require('assert');
@@ -16,19 +16,23 @@ const path = require('path');
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'codenode-bg-'));
 const ctx = new AgentToolContext({ projectRoot: root, confirm: async () => true });
 const reg = toolkit.buildDefaultRegistryWithConfig({ toolsEnabled: true, ragEnabled: true });
+const start = (code, context) => reg.execute('terminal', {
+  kind: 'run', mode: 'argv', program: process.execPath, args: ['-e', code], async: true,
+}, context);
+const poll = (jobId, context, waitSeconds = 0) => reg.execute('terminal', { kind: 'poll', jobId, waitSeconds }, context);
 
 async function main() {
-  assert.ok(reg.listTools().some((t) => t.name === 'poll_job'), '应注册 poll_job');
+  assert.deepStrictEqual(reg.descriptorOf('terminal').inputSchema.properties.kind.enum, ['run', 'poll']);
 
   const t0 = Date.now();
-  const r = await reg.execute('execute_shell', { command: 'powershell Start-Sleep -Seconds 2; Write-Output BG_DONE', async: true }, ctx);
+  const r = await start('setTimeout(() => console.log("BG_DONE"), 2000)', ctx);
   assert.strictEqual(r.ok, true, r.text);
   assert.ok(r.data.jobId, 'async 应返回 jobId');
   assert.strictEqual(r.data.status, 'running');
   assert.ok(Date.now() - t0 < 1500, 'async 应立即返回（不阻塞前台等待 2 秒）');
 
   const jobId = r.data.jobId;
-  const p1 = await reg.execute('poll_job', { jobId }, ctx);
+  const p1 = await poll(jobId, ctx);
   assert.ok(['running', 'done'].includes(p1.data.status), '立即 poll 应处于 running 或 done');
 
   /**
@@ -41,7 +45,7 @@ async function main() {
   const waitStartedAt = Date.now();
   const deadline = waitStartedAt + 180000;
   while (Date.now() < deadline) {
-    p2 = await reg.execute('poll_job', { jobId, waitSeconds: 4 }, ctx);
+    p2 = await poll(jobId, ctx, 4);
     if (p2.data.status === 'done' || p2.data.status === 'error' || p2.data.status === 'timeout') break;
   }
   assert.strictEqual(
@@ -53,20 +57,20 @@ async function main() {
   assert.ok((p2.data.output || '').includes('BG_DONE'), '应包含命令输出');
 
   // 已清理：再次 poll 应报不存在
-  const p3 = await reg.execute('poll_job', { jobId }, ctx);
+  const p3 = await poll(jobId, ctx);
   assert.strictEqual(p3.ok, false, '任务结束后应被清理');
 
   const cancelController = new AbortController();
   const cancelCtx = new AgentToolContext({ projectRoot: root, confirm: async () => true, signal: cancelController.signal });
-  const cancelStart = await reg.execute('execute_shell', { command: 'powershell Start-Sleep -Seconds 20', async: true }, cancelCtx);
+  const cancelStart = await start('setTimeout(() => {}, 20000)', cancelCtx);
   assert.strictEqual(cancelStart.ok, true, cancelStart.text);
   cancelController.abort();
-  const cancelled = await reg.execute('poll_job', { jobId: cancelStart.data.jobId }, cancelCtx);
+  const cancelled = await poll(cancelStart.data.jobId, cancelCtx);
   assert.strictEqual(cancelled.ok, false, '取消后台任务应返回失败结果');
   assert.strictEqual(cancelled.data.status, 'cancelled');
 
   // 缺失 jobId
-  const bad = await reg.execute('poll_job', { jobId: 'nope' }, ctx);
+  const bad = await poll('nope', ctx);
   assert.strictEqual(bad.ok, false, '不存在 jobId 应报错');
 
   console.log('BACKGROUND JOB TEST: PASS  asyncMs=' + (Date.now() - t0));

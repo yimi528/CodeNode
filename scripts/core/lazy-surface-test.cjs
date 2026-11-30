@@ -14,7 +14,7 @@ for (const component of ['GlobalSettings', 'ModelManager', 'WorkbenchDock', 'Plu
 assert.match(app, /settingsOpen && <GlobalSettings \/>/, 'settings chunk must mount only while open');
 assert.match(app, /modelManagerOpen && <ModelManager \/>/, 'model manager chunk must mount only while open');
 assert.match(app, /dockOpen && <WorkbenchDock \/>/, 'dock chunk must mount only while visible');
-assert.match(app, /loadedPages\.tasks && <TaskWorkspace hidden=\{appPage!=='tasks'\}/, 'task workspace must remain mounted after its first lazy load');
+assert.match(app, /loadedPages\.tasks && <TaskWorkspace hidden=\{appPage\s*!==\s*'tasks'\}/, 'task workspace must remain mounted after its first lazy load');
 assert.match(app, /loadedPages\.plugins && <div hidden=\{appPage !== 'plugins'\}/, 'plugin workspace must remain mounted after its first lazy load');
 assert.match(app, /sideTab === 'project' && <Suspense fallback=\{null\}><FileWorkspace \/>/, 'file editor must load only on the project tab');
 assert.match(app, /<Suspense fallback=\{null\}>/, 'lazy surfaces need a non-disruptive suspense boundary');
