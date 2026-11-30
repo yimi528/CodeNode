@@ -7,6 +7,8 @@ sandbox.setDefaultPolicy(opts.policy);
 async function git(args){const result=await worktree.runGit(temp,args,opts);assert.equal(result.ok,true,result.stdout);return result.stdout.trim();}
 (async()=>{try{
  await git(['init','-q','-b','main']);await git(['config','user.name','Test']);await git(['config','user.email','test@localhost']);
+ // The fixture writes and compares LF bytes. Keep checkout behavior independent of the runner's Git config.
+ await git(['config','--local','core.autocrlf','false']);
  fs.writeFileSync(path.join(temp,'a.txt'),'committed\n');await git(['add','.']);await git(['commit','-qm','base']);
  fs.writeFileSync(path.join(temp,'a.txt'),'user staged\n');await git(['add','a.txt']);fs.writeFileSync(path.join(temp,'a.txt'),'user unstaged\n');fs.writeFileSync(path.join(temp,'notes.txt'),'untracked user notes\n');
  const status=await git(['status','--porcelain','--','.',':!.codenode']);const index=await git(['write-tree']);
