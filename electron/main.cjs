@@ -60,7 +60,7 @@ require('./ipc/branches.cjs').register({ ...ipcContext, agent, sandbox, activeRe
 require('./ipc/webSearch.cjs').register({ ...ipcContext, agent, activeRequests:agentIpc.activeRequests });
 app.on('before-quit',()=>agentRuntime.close());
 app.on('quit',()=>agentRuntime.close());
-require('./ipc/project.cjs').register({ ...ipcContext, dialog, getFocusedWindow: () => BrowserWindow.getFocusedWindow(), sandbox,
+require('./ipc/project.cjs').register({ ...ipcContext, dialog, shell, getFocusedWindow: () => BrowserWindow.getFocusedWindow(), sandbox,
   runWorkflowChat: agentIpc.runWorkflowChat });
 
 const DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL;

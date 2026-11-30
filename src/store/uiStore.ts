@@ -4,7 +4,7 @@ import { formatResumePlanNotice, type ResumePlanLike } from '../lib/resumePlan';
 import { DEFAULT_THEME, normalizeTheme, THEME_STORAGE_KEY, type Theme } from '../lib/theme';
 import type { TutorialTopic } from '../lib/tutorialContent';
 
-/** 左侧侧栏的标签页：Agent 对话 / 节点属性 / 项目树 / 文件预览 */
+/** 工作台当前区域。项目文件使用独立页面。 */
 export type SideTab = 'agent' | 'node' | 'project';
 
 /** 侧栏宽度边界：下限保证输入控件可用，上限避免把画布挤没 */
@@ -46,6 +46,7 @@ interface UiState {
   setTutorialTopic: (topic: TutorialTopic) => void;
   setTutorialHintDismissed: (dismissed: boolean) => void;
   conversationOpen: boolean;
+  fileConversationOpen: boolean;
   conversationAutoHidden: boolean;
   conversationWidth: number;
   toggleConversation: () => void;
@@ -106,6 +107,10 @@ interface UiState {
 
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
 
+export const selectConversationOpen = (state: UiState) => (
+  state.sideTab === 'project' ? state.fileConversationOpen : state.conversationOpen
+);
+
 export const useUiStore = create<UiState>((set, get) => ({
   appPage: 'workbench',
   setAppPage: appPage => set({appPage,settingsOpen:false,tutorialOpen:false}),
@@ -145,9 +150,14 @@ export const useUiStore = create<UiState>((set, get) => ({
     set({ tutorialHintDismissed });
   },
   conversationOpen: initialPreferences.conversationOpen,
+  fileConversationOpen: false,
   conversationAutoHidden: false,
   conversationWidth: (() => { try { const value = Number(localStorage.getItem('codenode.conversationWidth')); return value >= 320 && value <= 640 ? value : 400; } catch { return 400; } })(),
-  toggleConversation: () => get().updatePreferences({conversationOpen:!get().conversationOpen}),
+  toggleConversation: () => {
+    const state = get();
+    if (state.sideTab === 'project') set({ fileConversationOpen: !state.fileConversationOpen });
+    else state.updatePreferences({ conversationOpen: !state.conversationOpen });
+  },
   setConversationWidth: value => { const width = Math.min(640, Math.max(320, Math.round(value))); try { localStorage.setItem('codenode.conversationWidth',String(width)); } catch {} set({conversationWidth:width}); },
   navigationWidth: (() => { try { const value = Number(localStorage.getItem('codenode.navigationWidth')); return value >= 180 && value <= 400 ? value : 216; } catch { return 216; } })(),
   setNavigationWidth: value => { const width = Math.min(400,Math.max(180,Math.round(Number.isFinite(value) ? value : 216))); try { localStorage.setItem('codenode.navigationWidth',String(width)); } catch {} set({navigationWidth:width}); },
@@ -181,7 +191,13 @@ export const useUiStore = create<UiState>((set, get) => ({
 
   toggleSide: () => set((s) => ({ sideOpen: !s.sideOpen })),
   setSideOpen: (v) => set({ sideOpen: v }),
-  setSideTab: (tab) => set({ sideOpen: true, sideTab: tab, stageReplayOpen: false }),
+  setSideTab: (tab) => set(state => ({
+    sideOpen: true, sideTab: tab, stageReplayOpen: false,
+    ...(tab === 'project' ? {
+      appPage: 'workbench', dockOpen: false,
+      fileConversationOpen: state.appPage === 'workbench' && state.sideTab === 'project' && state.fileConversationOpen,
+    } : {}),
+  })),
   setSideWidth: (w) => set({ sideWidth: Math.min(SIDE_WIDTH_MAX, Math.max(SIDE_WIDTH_MIN, Math.round(w))) }),  setHoverScopeId: (id) => set({ hoverScopeId: id }),
   openAddMenu: (x, y, anchor) => set({ addMenu: { x, y, anchor } }),
   closeAddMenu: () => set({ addMenu: null }),
@@ -200,9 +216,9 @@ export const useUiStore = create<UiState>((set, get) => ({
   },
   openModelManager: (target) => set({ modelManagerOpen: true, modelConnectionTarget: target || null }),
   closeModelManager: () => set({ modelManagerOpen: false, modelConnectionTarget: null }),
-  openDock: (tab) => tab === 'editor' ? set({sideTab:'project',sideOpen:true,dockOpen:false,stageReplayOpen:false}) : tab === 'extensions' ? set({appPage:'plugins',pluginView:'project',settingsOpen:false}) : tab === 'rag' ? set({ settingsOpen: true, settingsTab: tab }) : set({ dockOpen: true, ...(tab ? { dockTab: tab } : {}) }),
+  openDock: (tab) => tab === 'editor' ? get().setSideTab('project') : tab === 'extensions' ? set({appPage:'plugins',pluginView:'project',settingsOpen:false}) : tab === 'rag' ? set({ settingsOpen: true, settingsTab: tab }) : set({ dockOpen: true, ...(tab ? { dockTab: tab } : {}) }),
   closeDock: () => set({ dockOpen: false }),
-  setDockTab: (tab) => tab === 'editor' ? set({sideTab:'project',sideOpen:true,dockOpen:false,stageReplayOpen:false}) : tab === 'rag' || tab === 'extensions' ? set({ settingsOpen: true, settingsTab: tab }) : set({ dockOpen: true, dockTab: tab }),
+  setDockTab: (tab) => tab === 'editor' ? get().setSideTab('project') : tab === 'rag' || tab === 'extensions' ? set({ settingsOpen: true, settingsTab: tab }) : set({ dockOpen: true, dockTab: tab }),
   setEditorTarget: (editorTarget) => set({ editorTarget }),
   setBooted: (v) => set({ booted: v }),
   setResumePlanNotice: (plan, prompt) => {

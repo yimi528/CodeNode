@@ -8,11 +8,17 @@ export type FileNode = {
   children?: FileNode[];
 };
 
+export type ProjectFilePreview =
+  | { kind: 'image'; dataUrl?: string; message?: string }
+  | { kind: 'document'; message?: string }
+  | { kind: 'unsupported' };
+
 export type SelectedFile = {
   relPath: string;
   content: string;
   truncated: boolean;
   mtimeMs?: number;
+  preview?: ProjectFilePreview;
 };
 
 export type SearchMatch = {
@@ -105,6 +111,8 @@ export function buildTree(files: { relPath: string; size: number }[]): FileNode[
   return root;
 }
 
+let fileReadRequest = 0;
+
 export const useProjectStore = create<ProjectState>((set, get) => ({
   root: null,
   projectFile: null,
@@ -133,6 +141,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   },
 
   loadRoot: async (root, projectFile = null, preparedTree) => {
+    fileReadRequest++;
     // 新建/直接打开 .cnode 时调用方已经知道工程文件。root 与 projectFile 必须在同一次
     // store 更新中公开，避免更快的按需 UI 观察到「目录已打开但工程文件仍是 null」。
     set({ root, projectFile, loading: !preparedTree, ...(preparedTree ? { tree: preparedTree } : {}), selected: null, draft: '', dirty: false, conflict: null, searchMatches: [], error: null });
@@ -174,22 +183,24 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     const { root, projectFile, selected, draft, dirty } = get();
     if (!root || !window.codenode || (dirty && selected?.relPath === relPath)) return;
     if (dirty && !window.confirm('当前文件有未保存修改，确定放弃并打开其他文件吗？')) return;
-    const res = await window.codenode.readProjectFile(root, relPath);
+    const request = ++fileReadRequest;
+    const res = await window.codenode.readProjectFile(root, relPath, { preview: true });
     const current = get();
-    if (current.root !== root || current.projectFile !== projectFile || current.selected !== selected || current.draft !== draft) return;
+    if (request !== fileReadRequest || current.root !== root || current.projectFile !== projectFile || current.selected !== selected || current.draft !== draft) return;
     if (res.ok) {
       const content = res.content || '';
-      set({ selected: { relPath, content, truncated: !!res.truncated, mtimeMs: res.mtimeMs }, draft: content, dirty: false, conflict: null, error: null });
+      set({ selected: { relPath, content, truncated: !!res.truncated, mtimeMs: res.mtimeMs, ...(res.preview ? { preview: res.preview } : {}) }, draft: res.preview ? '' : content, dirty: false, conflict: null, error: null });
     } else {
       set({ error: res.error || '读取失败' });
     }
   },
 
-  updateDraft: (content) => set((s) => ({ draft: content, dirty: !!s.selected && content !== s.selected.content })),
+  updateDraft: (content) => set((s) => s.selected?.preview ? s : { draft: content, dirty: !!s.selected && content !== s.selected.content }),
 
   saveSelected: async () => {
     const { root, selected, draft } = get();
     if (!root || !selected || !window.codenode?.writeProjectFile) return false;
+    if (selected.preview) return false;
     if (/\.cnode$/i.test(selected.relPath)) { set({error:'工程文件通过工作台修改，不能以文本保存'}); return false; }
     const res = await window.codenode.writeProjectFile(root, selected.relPath, draft, true, selected.mtimeMs);
     if (!res.ok) {
@@ -203,6 +214,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   forceSaveSelected: async () => {
     const { root, selected, draft } = get();
     if (!root || !selected || !window.codenode?.writeProjectFile) return false;
+    if (selected.preview) return false;
     if (/\.cnode$/i.test(selected.relPath)) { set({error:'工程文件通过工作台修改，不能以文本保存'}); return false; }
     const res = await window.codenode.writeProjectFile(root, selected.relPath, draft, true);
     if (!res.ok) { set({ error: res.error || '强制保存失败' }); return false; }

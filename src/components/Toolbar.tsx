@@ -1,13 +1,13 @@
 import { WorkbenchViewSwitcher } from './GoalOverview';
 import { useProjectSaveStore } from '../store/projectSaveStore';
 import { useProjectStore } from '../store/projectStore';
-import { useUiStore } from '../store/uiStore';
+import { selectConversationOpen, useUiStore } from '../store/uiStore';
 import { saveProject } from '../lib/projectActions';
 import { CanvasIconButton } from './CanvasIcons';
 
 export default function Toolbar() {
   const projectRoot = useProjectStore(s => s.root);
-  const conversationOpen=useUiStore(s=>s.conversationOpen);
+  const conversationOpen=useUiStore(selectConversationOpen);
   const toggleConversation=useUiStore(s=>s.toggleConversation);
   const saveState=useProjectSaveStore();
   const autoSave=useUiStore(s=>s.preferences.autoSaveEnabled);

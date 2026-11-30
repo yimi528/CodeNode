@@ -20,6 +20,16 @@ const ragIndex = require('../rag/index.cjs');
 const runStore = require('../runStore.cjs');
 const agent = require('../agent.cjs');
 const recentProjects = require('../recentProjects.cjs');
+const { isBinaryPath } = require('../tools/fsCore.cjs');
+const { isDocumentFile, MAX_TEXT_CHARS } = require('../tools/impl/documentText.cjs');
+const { runFsTask } = require('../tools/fsRunner.cjs');
+
+const PREVIEW_IMAGE_MIME = {
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp', '.gif': 'image/gif', '.bmp': 'image/bmp', '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon', '.avif': 'image/avif',
+};
+const LEGACY_OFFICE_EXTENSIONS = new Set(['.doc', '.xls', '.ppt']);
 
 const IGNORE_DIRS = new Set([
   'node_modules',
@@ -87,6 +97,12 @@ function safeProjectPath(root, relPath) {
   return relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative) ? null : full;
 }
 
+async function resolvePreviewPath(root, full) {
+  const [realRoot, realFile] = await Promise.all([fsp.realpath(root), fsp.realpath(full)]);
+  if (!safeProjectPath(realRoot, realFile)) throw new Error('路径越界');
+  return realFile;
+}
+
 function splitProjectCommand(command) {
   const tokens = [];
   let current = '';
@@ -126,6 +142,7 @@ function auditLog(projectRoot, entry) {
  * @param {{
  *   ipcMain: import('electron').IpcMain,
  *   dialog: import('electron').Dialog,
+ *   shell?: Pick<typeof import('electron').shell, 'openPath'>,
  *   getFocusedWindow: () => import('electron').BrowserWindow | null,
  *   sandbox: any,
  *   runWorkflowChat: (event: any, payload: any) => Promise<any>,
@@ -133,7 +150,7 @@ function auditLog(projectRoot, entry) {
  * }} ctx
  */
 function register(ctx) {
-  const { ipcMain, dialog, getFocusedWindow, sandbox, runWorkflowChat } = ctx;
+  const { ipcMain, dialog, shell, getFocusedWindow, sandbox, runWorkflowChat } = ctx;
   const userDataDir = ctx.userDataDir || (() => process.cwd());
 
   /** 与 Agent 工具共用同一套执行隔离策略（同一把锁，不留后门） */
@@ -322,34 +339,71 @@ function register(ctx) {
 
   ipcMain.handle('project:read', async (_event, root, relPath, options) => {
     try {
-      const full = safeProjectPath(root, relPath);
-      if (!full) {
+      const requested = safeProjectPath(root, relPath);
+      if (!requested) {
         return { ok: false, error: '路径越界' };
       }
-      // 二进制读取（图像节点用）：只接受图片扩展名，转成 data URL 给渲染进程显示
-      if (options && options.binary) {
-        const ext = path.extname(full).toLowerCase();
-        const mimeByExt = {
-          '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
-          '.webp': 'image/webp', '.gif': 'image/gif', '.bmp': 'image/bmp', '.svg': 'image/svg+xml',
-        };
-        const mime = mimeByExt[ext];
-        if (!mime) return { ok: false, error: '不是支持的图片格式：' + (ext || '未知') };
+      const full = options?.preview ? await resolvePreviewPath(root, requested) : requested;
+      const ext = path.extname(requested).toLowerCase();
+      const imageMime = PREVIEW_IMAGE_MIME[ext];
+      if (options?.binary && !imageMime) return { ok: false, error: '不是支持的图片格式：' + (ext || '未知') };
+      if (imageMime && (options?.binary || options?.preview)) {
         const MAX_IMG = 8 * 1024 * 1024;
         const stat = await fsp.stat(full);
         if (stat.size > MAX_IMG) {
-          return { ok: false, error: `图片过大（${(stat.size / 1048576).toFixed(1)}MB，上限 8MB）` };
+          const message = `图片过大（${(stat.size / 1048576).toFixed(1)}MB，上限 8MB）`;
+          return options?.preview ? { ok: true, preview: { kind: 'image', message } } : { ok: false, error: message };
         }
         const buf = await fsp.readFile(full);
-        return { ok: true, dataUrl: `data:${mime};base64,${buf.toString('base64')}`, bytes: buf.length, mtimeMs: stat.mtimeMs };
+        const dataUrl = `data:${imageMime};base64,${buf.toString('base64')}`;
+        return { ok: true, dataUrl, bytes: buf.length, mtimeMs: stat.mtimeMs,
+          ...(options?.preview ? { preview: { kind: 'image', dataUrl } } : {}) };
+      }
+      const stat = await fsp.stat(full);
+      if (options?.preview) {
+        if (ext === '.cnode') return { ok: true, mtimeMs: stat.mtimeMs };
+        if (LEGACY_OFFICE_EXTENSIONS.has(ext)) {
+          return { ok: true, preview: { kind: 'document', message: '旧版 Office 文件可使用系统应用打开。' } };
+        }
+        if (isDocumentFile(requested)) {
+          const task = ext === '.pdf' ? 'readPdfText' : 'readOfficeText';
+          const { result } = await runFsTask(task, { path: full });
+          if (result?.ok) {
+            return { ok: true, content: result.text.slice(0, MAX_TEXT_CHARS),
+              truncated: !!result.truncated || result.text.length > MAX_TEXT_CHARS,
+              mtimeMs: stat.mtimeMs, preview: { kind: 'document' } };
+          }
+          const message = result?.errorKind === 'too-large' ? `文件超过 ${result.limitMb} MB 的预览上限。` : '无法提取可预览的文字。';
+          return { ok: true, preview: { kind: 'document', message } };
+        }
+        if (isBinaryPath(requested)) return { ok: true, preview: { kind: 'unsupported' } };
       }
       const MAX = 1024 * 1024;
-      const buf = await fsp.readFile(full, 'utf-8');
-      const stat = await fsp.stat(full);
+      const bytes = await fsp.readFile(full);
+      if (options?.preview && bytes.includes(0)) return { ok: true, preview: { kind: 'unsupported' } };
+      const buf = bytes.toString('utf8');
       const truncated = buf.length > MAX;
       return { ok: true, content: truncated ? buf.slice(0, MAX) : buf, truncated, mtimeMs: stat.mtimeMs };
     } catch {
       return { ok: false, error: '无法读取（可能为二进制文件）' };
+    }
+  });
+
+  ipcMain.handle('project:open-document', async (_event, root, relPath) => {
+    if (!shell) return { ok: false, error: '系统无法打开此文档' };
+    try {
+      const requested = safeProjectPath(root, relPath);
+      if (!requested || (!isDocumentFile(requested) && !LEGACY_OFFICE_EXTENSIONS.has(path.extname(requested).toLowerCase()))) {
+        return { ok: false, error: '无法打开此文档' };
+      }
+      const full = await resolvePreviewPath(root, requested);
+      if (path.extname(full).toLowerCase() !== path.extname(requested).toLowerCase() || !(await fsp.stat(full)).isFile()) {
+        return { ok: false, error: '无法打开此文档' };
+      }
+      const error = await shell.openPath(full);
+      return error ? { ok: false, error: '系统无法打开此文档' } : { ok: true };
+    } catch {
+      return { ok: false, error: '无法打开此文档' };
     }
   });
 

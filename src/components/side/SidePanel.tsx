@@ -1,20 +1,17 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { useGraphStore } from '../../store/graphStore';
-import { useProjectStore } from '../../store/projectStore';
 import { useSessionStore } from '../../store/sessionStore';
 import { useUiStore, type SideTab } from '../../store/uiStore';
 import AgentPanel from './AgentPanel';
 import NodePanel from './NodePanel';
-import ProjectPanel from './ProjectPanel';
 
 const TABS: { id: SideTab; label: string; title: string }[] = [
   { id: 'agent', label: 'Agent', title: 'Agent 对话与会话画布' },
   { id: 'node', label: '节点', title: '选中节点属性' },
-  { id: 'project', label: '文件', title: '项目文件树' },
 ];
 
 /**
- * 左侧统一侧栏：Agent 对话 + 节点属性 + 项目文件树，全部收进同一个 tab 面板。
+ * 左侧侧栏容纳 Agent 对话与节点属性。
  * 宽窗口里由 .side-panel 在 flex 布局中占位；窄窗口里由媒体查询改为左侧浮层。
  */
 export default function SidePanel() {
@@ -28,33 +25,12 @@ export default function SidePanel() {
 
   const selectedId = useGraphStore((s) => s.selectedId);
   const nodeCount = useGraphStore((s) => s.nodes.length);
-  const hasTree = useProjectStore((s) => s.tree.length > 0);
   const messageCount = useSessionStore((s) => s.messages.length);
   const streaming = useSessionStore((s) => s.streaming);
 
   useEffect(() => {
     if (selectedId) setSideTab('node');
   }, [selectedId, setSideTab]);
-
-  const openEditor = useCallback(() => setSideTab('project'), [setSideTab]);
-
-  /** ⌘P / Ctrl+P：跳到项目标签并聚焦过滤框 */
-  const focusFilter = useCallback(() => {
-    setSideTab('project');
-    window.setTimeout(() => panelRef.current?.querySelector<HTMLInputElement>('.pm-search input')?.focus(), 0);
-  }, [setSideTab]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (useUiStore.getState().tutorialOpen) return;
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
-      if (e.key.toLowerCase() !== 'p') return;
-      e.preventDefault();
-      focusFilter();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [focusFilter]);
 
   /** 拖拽右边缘调整宽度（面板贴左，向右拖变宽） */
   const startResize = (e: React.MouseEvent) => {
@@ -87,7 +63,6 @@ export default function SidePanel() {
             <span className="sp-head-meta">{streaming ? '思考中…' : messageCount ? `${messageCount} 条消息` : '待输入'}</span>
           )}
           {tab === 'node' && <span className="sp-head-meta">{nodeCount} 节点</span>}
-          {tab === 'project' && hasTree && <span className="sp-head-meta">文件树</span>}
         </div>
         <button className="icon-btn sp-close" title="收起侧栏 (Ctrl+B)" onClick={() => setSideOpen(false)}>
           »
@@ -119,7 +94,6 @@ export default function SidePanel() {
       <div className="sp-body">
         {tab === 'agent' && <AgentPanel />}
         {tab === 'node' && <NodePanel />}
-        {tab === 'project' && <ProjectPanel onOpen={openEditor} />}
       </div>
     </aside>
   );

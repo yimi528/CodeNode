@@ -1,7 +1,6 @@
 import { memo, useCallback, useMemo, useState, type ReactNode } from 'react';
 import { useProjectStore, type FileNode } from '../../store/projectStore';
 import { useUiStore } from '../../store/uiStore';
-import { openProject } from '../../lib/projectActions';
 
 function fmtSize(n: number): string {
   if (n < 1024) return `${n}B`;
@@ -150,11 +149,7 @@ export function ProjectFileTree({
   );
 }
 
-/**
- * 标签页 2：项目树（原左侧「项目管理」栏的上半部分）。
- * 点击文件直接载入内容，并同步载入编辑器草稿。
- */
-export default function ProjectPanel({ onOpen, embedded = false }: { onOpen: (relPath: string) => void; embedded?: boolean }) {
+export default function ProjectPanel() {
   const root = useProjectStore((s) => s.root);
   const projectFile = useProjectStore((s) => s.projectFile);
   const tree = useProjectStore((s) => s.tree);
@@ -166,37 +161,20 @@ export default function ProjectPanel({ onOpen, embedded = false }: { onOpen: (re
   const fileFilter = useProjectStore((s) => s.fileFilter);
   const setFileFilter = useProjectStore((s) => s.setFileFilter);
   const openFile = useProjectStore((s) => s.openFile);
-  const setSideOpen = useUiStore((s) => s.setSideOpen);
 
   const rootName = root ? root.split(/[\\/]/).filter(Boolean).pop() : null;
   const fileName = projectFile ? projectFile.split(/[\\/]/).filter(Boolean).pop() : null;
 
-  const handleOpen = useCallback(
-    (relPath: string) => {
-      if (useProjectStore.getState().selected?.relPath === relPath && useProjectStore.getState().dirty) { onOpen(relPath); return; }
-      void openFile(relPath).then(() => { if (useProjectStore.getState().selected?.relPath === relPath) onOpen(relPath); }).catch(() => useUiStore.getState().setToast('文件读取失败'));
-    },
-    [openFile, onOpen],
-  );
+  const handleOpen = useCallback((relPath: string) => {
+    void openFile(relPath).catch(() => useUiStore.getState().setToast('文件读取失败'));
+  }, [openFile]);
 
   return (
     <ProjectFileTree
       root={root} tree={tree} loading={loading} error={error} selectedPath={selected?.relPath ?? null}
       dirty={dirty} fileFilter={fileFilter} setFileFilter={setFileFilter} onOpen={handleOpen}
-      workspaceLabel={<span className="sp-path-name">{(embedded ? rootName || fileName : fileName || rootName) || '未打开项目'}</span>}
-      actions={<>
-          {!embedded && <button onClick={() => void openProject()} title="选择项目目录">
-            {root ? '切换' : '打开'}
-          </button>}
-          {root && (
-            <button onClick={() => void refresh()} title="刷新文件树" disabled={loading}>
-              刷新
-            </button>
-          )}
-          {!embedded && <button onClick={() => setSideOpen(false)} title="收起侧栏 (Ctrl+B)">
-            »
-          </button>}
-      </>}
+      workspaceLabel={<span className="sp-path-name">{rootName || fileName || '未打开项目'}</span>}
+      actions={root && <button onClick={() => void refresh()} title="刷新文件树" disabled={loading}>刷新</button>}
     />
   );
 }

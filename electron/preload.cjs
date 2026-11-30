@@ -36,6 +36,7 @@ contextBridge.exposeInMainWorld('codenode', {
   createProject: (currentFile) => ipcRenderer.invoke('project:create', currentFile),
   listProject: (root) => ipcRenderer.invoke('project:list', root),
   readProjectFile: (root, relPath, options) => ipcRenderer.invoke('project:read', root, relPath, options),
+  openProjectDocument: (root, relPath) => ipcRenderer.invoke('project:open-document', root, relPath),
   writeProjectFile: (root, relPath, content, backup) => ipcRenderer.invoke('project:write', root, relPath, content, backup),
   searchProject: (root, query, maxResults) => ipcRenderer.invoke('project:search', root, query, maxResults),
   runProjectCommand: (root, command, timeoutSeconds) => ipcRenderer.invoke('project:run', root, command, timeoutSeconds),

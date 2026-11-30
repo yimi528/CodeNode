@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type CSSProperties, type Ref } from 'react';
-import { useUiStore } from '../store/uiStore';
+import { selectConversationOpen, useUiStore } from '../store/uiStore';
 import AgentPanel from './side/AgentPanel';
 import AgentSwitcher from './AgentSwitcher';
 import {GoalBinding} from './GoalManager';
 
 export default function ConversationPanel({ requestHostRef }: { requestHostRef: Ref<HTMLDivElement> }) {
   const [optionsHost, setOptionsHost] = useState<HTMLDivElement | null>(null);
-  const open = useUiStore(state => state.conversationOpen);
+  const open = useUiStore(selectConversationOpen);
   const width = useUiStore(state => state.conversationWidth);
   const setWidth = useUiStore(state => state.setConversationWidth);
   const panel = useRef<HTMLElement>(null);

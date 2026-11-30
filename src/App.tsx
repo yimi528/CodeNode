@@ -11,7 +11,7 @@ import ConversationPanel from './components/ConversationPanel';
 import AddMenu from './components/AddMenu';
 import StatusBar from './components/StatusBar';
 import { useGraphStore } from './store/graphStore';
-import { useUiStore } from './store/uiStore';
+import { selectConversationOpen, useUiStore } from './store/uiStore';
 import { useSessionStore } from './store/sessionStore';
 import { useProjectStore } from './store/projectStore';
 import { useTrellisStore } from './store/trellisStore';
@@ -123,7 +123,7 @@ export default function App() {
   const settingsOpen = useUiStore((s) => s.settingsOpen);
   const tutorialOpen = useUiStore(s => s.tutorialOpen);
   const modelManagerOpen = useUiStore((s) => s.modelManagerOpen);
-  const conversationOpen = useUiStore((s) => s.conversationOpen);
+  const conversationOpen = useUiStore(selectConversationOpen);
   const [toolRequestHost, setToolRequestHost] = useState<HTMLDivElement | null>(null);
   const showRequestInConversation = conversationOpen && appPage === 'workbench' &&
     !overview && !replayVisible && !tutorialOpen && !settingsOpen && !modelManagerOpen;
@@ -163,15 +163,17 @@ export default function App() {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
+  const filesVisible = sideTab === 'project';
   useEffect(() => {
     const workspace = document.querySelector('.workspace-main');
-    if (!workspace) return;
+    if (!workspace || filesVisible) return;
     let wasCompact: boolean | null = null;
     const adapt = () => {
+      const ui = useUiStore.getState();
+      if (ui.sideTab === 'project') return;
       const compact = workspace.getBoundingClientRect().width <= 660;
       if (compact === wasCompact) return;
       wasCompact = compact;
-      const ui = useUiStore.getState();
       if (compact && ui.conversationOpen && !useSessionStore.getState().streaming && !ui.modelManagerOpen && !document.activeElement?.closest('.conversation-right, .hermes-picker-layer')) {
         useUiStore.setState({ conversationOpen: false, conversationAutoHidden: true });
       } else if (!compact && ui.conversationAutoHidden) {
@@ -180,7 +182,7 @@ export default function App() {
     };
     const observer = new ResizeObserver(adapt); observer.observe(workspace); adapt();
     return () => observer.disconnect();
-  }, [projectRoot]);
+  }, [projectRoot, filesVisible]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -223,7 +225,7 @@ export default function App() {
       // 这条规则的两端分别是「选中画布节点后删不掉」和「在画布节点里按 Delete 把节点整个删了」。
       // 画布节点会在指针按下时把焦点收回 .vs-scope（VectorNode.tsx 的 focusBodyOnPointerDown），
       // 所以这里判断焦点归属是可靠的。
-      if (!replay && !mod && (e.key === 'Delete' || e.key === 'Backspace' || e.key.toLowerCase() === 'x')) {
+      if (!replay && ui.sideTab !== 'project' && !mod && (e.key === 'Delete' || e.key === 'Backspace' || key === 'x')) {
         const focused=document.activeElement as HTMLElement|null;
         if(focused&&focused!==document.body&&!focused.closest('.canvas-wrap'))return;
         if (!isTextEditingNow() && !isVectorNodeFocus()) {
@@ -241,7 +243,7 @@ export default function App() {
       }
 
       // 选中的是画布节点 / 焦点在矢量画布内时，快捷键交给画布节点处理
-      const activeVector = useUiStore.getState().preferences.vectorEditorEnabled ? useVectorPlugin.getState().plugin?.getActiveVectorNode() : null;
+      const activeVector = ui.sideTab !== 'project' && ui.preferences.vectorEditorEnabled ? useVectorPlugin.getState().plugin?.getActiveVectorNode() : null;
       if (activeVector && activeVector === selectedId) return;
       if (isVectorNodeFocus()) return;
 
@@ -250,7 +252,7 @@ export default function App() {
         if (document.activeElement?.closest('.dock-code-editor')) return;
         e.preventDefault();
         const state = useProjectStore.getState();
-        if (useUiStore.getState().sideTab === 'project' && state.selected && !/\.cnode$/i.test(state.selected.relPath)) { if (state.dirty) void state.saveSelected(); }
+        if (ui.sideTab === 'project' && state.selected && !/\.cnode$/i.test(state.selected.relPath)) { if (state.dirty) void state.saveSelected(); }
         else void saveProject();
         return;
       }
@@ -274,8 +276,8 @@ export default function App() {
         return;
       }
 
-      if (replay) return;
-      if (e.code === 'KeyA' && e.shiftKey && !mod && !e.altKey && useUiStore.getState().sideTab !== 'project') {
+      if (replay || ui.sideTab === 'project') return;
+      if (e.code === 'KeyA' && e.shiftKey && !mod && !e.altKey) {
         e.preventDefault();
         const m = useUiStore.getState().lastMouse;
         useUiStore.getState().openAddMenu(m.x, m.y);
@@ -342,7 +344,7 @@ export default function App() {
                     aria-hidden={overview || replayVisible} inert={overview || replayVisible}>
                     {projectRoot && sideTab === 'project' && <Suspense fallback={null}><FileWorkspace /></Suspense>}
                     {sideTab === 'node' && sideOpen && <div className="node-inspector-dock"><SidePanel /></div>}
-                    <div className="workspace-canvas" aria-hidden={sideTab === 'project'}><Suspense fallback={null}><Canvas /></Suspense></div>
+                    <div className="workspace-canvas" hidden={sideTab === 'project'} inert={sideTab === 'project'}><Suspense fallback={null}><Canvas /></Suspense></div>
                     <ConversationPanel requestHostRef={setToolRequestHost} />
                   </div>
                   {(replayVisible || replayLoaded) && <section className="workspace-stage-replay" hidden={!replayVisible} inert={!replayVisible} aria-label="阶段 3D 回放"

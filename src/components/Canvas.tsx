@@ -200,7 +200,7 @@ export default function Canvas() {
     const refit = () => {
       if (timer != null) window.clearTimeout(timer);
       timer = window.setTimeout(() => {
-        if (useGraphStore.getState().nodes.length > 0 || hasPlanNodes) {
+        if (el.clientWidth && el.clientHeight && (useGraphStore.getState().nodes.length > 0 || hasPlanNodes)) {
           fitView({ padding: 0.2, duration: 220 });
         }
       }, 180);

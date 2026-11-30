@@ -75,8 +75,68 @@ app.whenReady().then(async () => {
 
     assert.ok(!agentView.crash, agentView.crash);
     assert.ok(agentView.panel?.width >= 260 && agentView.input?.height > 0, 'Agent panel and composer must be visible');
+    if (process.env.CODENODE_FILE_PREVIEW_UI_TEST === '1') {
+      fs.writeFileSync(path.join(root, 'readme.txt'), '文件内容直接打开');
+      const fileJs = code => win.webContents.executeJavaScript(code);
+      win.showInactive();
+      await waitFor(() => fileJs("!document.querySelector('.startup-splash')"), '启动动画结束');
+      await fileJs(`const input = document.querySelector('.pp-input'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, 'draft retained'); input.dispatchEvent(new Event('input', { bubbles: true }));`);
+      fs.writeFileSync(path.join(root, 'preview.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1600"><rect width="2400" height="1600" fill="blue"/></svg>');
+      for (const documentName of ['real-word.docx', 'real-powerpoint.pptx']) {
+        fs.copyFileSync(path.join(__dirname, '../fixtures/rag-documents', documentName), path.join(root, documentName));
+      }
+      const pdfStream = require('node:zlib').deflateSync('BT /F1 12 Tf 50 700 Td (A readable PDF paragraph for the project file preview.) Tj ET');
+      fs.writeFileSync(path.join(root, 'preview.pdf'), Buffer.concat([
+        Buffer.from(`%PDF-1.4\n1 0 obj\n<< /Length ${pdfStream.length} /Filter /FlateDecode >>\nstream\n`),
+        pdfStream, Buffer.from('\nendstream\nendobj\n'),
+      ]));
+      await fileJs(`window.__codenodeStore.getState().loadDocument({nodes:[{id:'preview-node',type:'task',position:{x:200,y:150},data:{label:'文件页回归测试',prompt:'验证画布隐藏',status:'pending'}}],edges:[]});window.__codenodeUi.getState().setSideTab('node');`);
+      await waitFor(() => fileJs(`document.querySelector('.workspace-canvas .react-flow__node')?.getBoundingClientRect().width > 0`), '打开文件前画布节点已渲染');
+      assert.ok(await fileJs(`!!document.querySelector('.node-inspector-dock .sp-tabs')`));
+      assert.equal(await fileJs(`Array.from(document.querySelectorAll('.sp-tab-label')).some(label => label.textContent === '文件')`), false);
+      await fileJs('window.__codenodeProject.getState().refresh()');
+      await fileJs(`document.querySelector('.activity-bar button[aria-label="文件"]').click()`);
+      await waitFor(() => fileJs(`!!document.querySelector('.workspace-project .pm-file[title="readme.txt"]')`), '编辑器项目树');
+      assert.equal(await fileJs(`document.querySelector('.activity-bar [aria-current="page"]').ariaLabel`), '文件');
+      assert.equal(await fileJs(`getComputedStyle(document.querySelector('.workspace-canvas')).display`), 'none');
+      assert.equal(await fileJs(`document.querySelector('.workspace-canvas .react-flow__node').getClientRects().length`), 0);
+      assert.equal(await fileJs(`document.querySelector('.conversation-right').hidden`), true);
+      await fileJs(`document.querySelector('.conversation-toggle').click()`);
+      await waitFor(() => fileJs(`!document.querySelector('.conversation-right').hidden`), '文件页手动展开对话');
+      await fileJs(`document.querySelector('[aria-label="切换到画布"]').click()`);
+      await waitFor(() => fileJs(`document.querySelector('.workspace-canvas .react-flow__node')?.getBoundingClientRect().width > 0`), '返回画布后恢复节点');
+      assert.equal(await fileJs(`document.querySelector('.conversation-right').hidden`), false);
+      assert.equal(await fileJs(`document.querySelector('.pp-input').value`), 'draft retained');
+      await fileJs(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'p',ctrlKey:true,bubbles:true,cancelable:true}))`);
+      await waitFor(() => fileJs(`!!document.querySelector('.files-workspace') && document.querySelector('.conversation-right').hidden`), '快捷键重新打开文件并默认关闭对话');
+
+      const openPreview = fileName => fileJs(`document.querySelector('.pm-file[title="${fileName}"]').click()`);
+      await openPreview('preview.svg');
+      await waitFor(() => fileJs(`document.querySelector('.file-image-preview img')?.naturalWidth === 2400`), 'SVG 图片预览');
+      assert.ok(await fileJs(`(() => {
+        const area = document.querySelector('.file-image-preview').getBoundingClientRect();
+        const image = document.querySelector('.file-image-preview img').getBoundingClientRect();
+        return image.width > 0 && image.left >= area.left && image.right <= area.right && image.bottom <= area.bottom;
+      })()`), '图片完整显示在预览区内');
+      for (const [fileName, content] of [['real-word.docx', '法务复核'], ['real-powerpoint.pptx', '季度发布计划'], ['preview.pdf', 'A readable PDF paragraph']]) {
+        await openPreview(fileName);
+        await waitFor(() => fileJs(`document.querySelector('.file-document-preview')?.textContent.includes(${JSON.stringify(content)})`), `${fileName} 只读预览`);
+        assert.equal(await fileJs(`!!document.querySelector('.files-document .dock-code-editor')`), false);
+        assert.equal(await fileJs(`window.__codenodeProject.getState().saveSelected()`), false);
+      }
+      await openPreview('readme.txt');
+      await waitFor(() => fileJs(`document.querySelector('.dock-code-editor')?.value === '文件内容直接打开'`), '文本编辑器显示原文');
+      await fileJs(`const editor = document.querySelector('.dock-code-editor'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(editor, '修改后的文件内容'); editor.dispatchEvent(new Event('input', { bubbles: true }));`);
+      await fileJs(`document.querySelector('.dock-primary').click()`);
+      await waitFor(() => fs.readFileSync(path.join(root, 'readme.txt'), 'utf8') === '修改后的文件内容', '文本文件可以保存');
+      console.log('PROJECT FILE PREVIEW UI: PASS');
+      app.quit();
+      return;
+    }
     if (process.env.CODENODE_PROJECT_SWITCH_UI_TEST === '1') {
       const js = code => win.webContents.executeJavaScript(code);
+      win.showInactive();
+      await waitFor(() => js("!document.querySelector('.startup-splash')"), '启动动画结束');
       const sibling = path.join(root, 'sibling.cnode');
       const readme = path.join(root, 'preview-current.txt');
       const session = (id, label, content) => ({
@@ -111,7 +171,7 @@ app.whenReady().then(async () => {
       assert.equal(before.dirty, true);
       assert.equal(before.file, projectFile);
 
-      assert.equal(await js(`document.querySelector('.activity-bar button[aria-label="文件"]') !== null`), false);
+      assert.equal(await js(`document.querySelector('.activity-bar button[aria-label="文件"]')?.disabled`), false);
       await js(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'p',metaKey:true,bubbles:true,cancelable:true}))`);
       await waitFor(async () => await js(`document.querySelector('.files-document .dock-code-editor')?.value === '保留未保存草稿'`), '快捷键打开文件编辑器');
       await js(`document.querySelector('[aria-label="切换到画布"]').click()`);
@@ -499,7 +559,7 @@ app.whenReady().then(async () => {
     }
     if (process.env.CODENODE_THEME_PARITY_UI_TEST === '1') {
       assert.equal(await win.webContents.executeJavaScript(`document.querySelectorAll(".workspace-tabs").length`),0);
-      assert.equal(await win.webContents.executeJavaScript(`document.querySelectorAll(".activity-bar button[aria-label=文件]").length`),0);
+      assert.equal(await win.webContents.executeJavaScript(`document.querySelectorAll(".activity-bar button[aria-label=文件]").length`),1);
       assert.equal(await win.webContents.executeJavaScript(`document.querySelectorAll(".conversation-toggle").length`),1);
       assert.equal(await win.webContents.executeJavaScript(`document.querySelectorAll(".conversation-head button").length`),0);
       const js = code => win.webContents.executeJavaScript(code);
