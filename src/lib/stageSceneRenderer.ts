@@ -1,3 +1,4 @@
+import type { Theme } from './theme';
 import type { ComponentKind, SceneComponent } from './stageScene';
 
 type Point = [number, number, number];
@@ -11,12 +12,17 @@ const positions: Record<ComponentKind, [number, number]> = {
   cache: [1.65, -1.4], config: [-1.65, -1.4], tests: [1.65, 1.4], files: [-1.65, 1.4],
 };
 
-const colors = {
-  light: '#fff',
-  shadow: '#20272e',
-  neutral: '#555e65',
-  trim: '#a0a5aa',
-  accent: '#b5e0fa',
+const sceneColors = {
+  dark: {
+    light: '#fff', shadow: '#20272e', neutral: '#555e65', trim: '#a0a5aa', accent: '#b5e0fa',
+    rim: '#415464', ground: '#789fbd23', underside: '#36444e55', edge: '#a1bfd14d', grid: '#97b5cd26',
+    contact: '#000b', penumbra: '#0005', wire: '#888f96', glow: '#a6dbfa8c',
+  },
+  light: {
+    light: '#fff', shadow: '#293b44', neutral: '#849296', trim: '#526c77', accent: '#24657c',
+    rim: '#a0b2b4', ground: '#a1bbbf32', underside: '#8b9ea655', edge: '#607b8466', grid: '#5a77834d',
+    contact: '#31444c40', penumbra: '#31444c1c', wire: '#758a90', glow: '#428ca232',
+  },
 };
 
 const activeMaterials: Record<ComponentKind, string> = {
@@ -24,16 +30,26 @@ const activeMaterials: Record<ComponentKind, string> = {
   cache: '#5b9892', config: '#8385ab', tests: '#7395ad', files: '#b29a6c',
 };
 
-export function drawStageScene(ctx: CanvasRenderingContext2D, width: number, height: number, view: View, components: SceneComponent[], entrance: number) {
-  const faces: Face[] = [];
-  const sin = Math.sin(view.azimuth), cos = Math.cos(view.azimuth);
-  const rise = Math.sin(view.elevation), tilt = Math.cos(view.elevation);
-  const projectedBoardWidth = 7.5 * Math.abs(cos) + 4.68 * Math.abs(sin);
-  const unit = view.zoom * Math.min(Math.max(1, width - 24) / Math.max(7.8, projectedBoardWidth), Math.max(1, height - 22) / (3.85 + Math.abs(rise) * 2.2));
-  const project = ([x, y, z]: Point): Projected => {
+// Orthographic camera basis shared by the scene and its orientation indicator.
+export function stageProjection({azimuth, elevation}: Pick<View, 'azimuth' | 'elevation'>) {
+  const sin = Math.sin(azimuth), cos = Math.cos(azimuth);
+  const rise = Math.sin(elevation), tilt = Math.cos(elevation);
+  return ([x, y, z]: Point): Projected => {
     const back = x * sin + z * cos;
-    return { x: width / 2 + (x * cos - z * sin) * unit,
-      y: height * .53 + (back * rise - y * tilt) * unit, depth: back * tilt + y * rise };
+    return {x: x * cos - z * sin, y: back * rise - y * tilt, depth: back * tilt + y * rise};
+  };
+}
+
+export function drawStageScene(ctx: CanvasRenderingContext2D, width: number, height: number, view: View, components: SceneComponent[], entrance: number, theme: Theme) {
+  const colors = sceneColors[theme];
+  const faces: Face[] = [];
+  const rise = Math.sin(view.elevation);
+  const rotate = stageProjection(view);
+  const projectedBoardWidth = 7.5 * Math.abs(Math.cos(view.azimuth)) + 4.68 * Math.abs(Math.sin(view.azimuth));
+  const unit = view.zoom * Math.min(Math.max(1, width - 24) / Math.max(7.8, projectedBoardWidth), Math.max(1, height - 22) / (3.85 + Math.abs(rise) * 2.2));
+  const project = (point: Point): Projected => {
+    const {x, y, depth} = rotate(point);
+    return {x: width / 2 + x * unit, y: height * .53 + y * unit, depth};
   };
   const path = (points: Projected[]) => {
     ctx.beginPath();
@@ -111,7 +127,7 @@ export function drawStageScene(ctx: CanvasRenderingContext2D, width: number, hei
         ctx.save();
         ctx.strokeStyle = colors.accent;
         ctx.lineWidth = 1.25;
-        ctx.shadowColor = 'rgb(166 219 250 / 55%)';
+        ctx.shadowColor = colors.glow;
         ctx.shadowBlur = 7;
         ctx.stroke();
         ctx.restore();
@@ -120,15 +136,24 @@ export function drawStageScene(ctx: CanvasRenderingContext2D, width: number, hei
     faces.length = 0;
   };
   const board: Point[] = [[-3.6, 0, 2.2], [3.6, 0, 2.2], [3.6, 0, -2.2], [-3.6, 0, -2.2]];
-  polygon(board.map(project), '#7599b617');
-  for (let x = -3.6; x <= 3.61; x += .4) line([[x, 0, -2.2], [x, 0, 2.2]], '#97b5cd26', .7);
-  for (let z = -2.2; z <= 2.21; z += .4) line([[-3.6, 0, z], [3.6, 0, z]], '#97b5cd26', .7);
+  // A thin rim keeps the ground legible when the grid is seen nearly edge-on.
+  const rimDepth = .065;
+  for (let i = 0; i < board.length; i++) {
+    const [x, , z] = board[i];
+    const [nx, , nz] = board[(i + 1) % board.length];
+    face([[x, 0, z], [x, -rimDepth, z], [nx, -rimDepth, nz], [nx, 0, nz]], colors.rim);
+  }
+  paintFaces();
+  polygon(board.map(project), rise >= 0 ? colors.ground : colors.underside);
+  line([...board, board[0]], colors.edge, 1);
+  for (let x = -3.6; x <= 3.61; x += .4) line([[x, 0, -2.2], [x, 0, 2.2]], colors.grid, .7);
+  for (let z = -2.2; z <= 2.21; z += .4) line([[-3.6, 0, z], [3.6, 0, z]], colors.grid, .7);
 
   function contact(x: number, z: number, radius: number) {
     const p = project([x + .28, .01, z - .15]);
     const shadow = ctx.createRadialGradient(0, 0, .12, 0, 0, 1);
-    shadow.addColorStop(0, '#000b');
-    shadow.addColorStop(.5, '#0005');
+    shadow.addColorStop(0, colors.contact);
+    shadow.addColorStop(.5, colors.penumbra);
     shadow.addColorStop(1, '#0000');
     ctx.save();
     ctx.translate(p.x, p.y);
@@ -147,7 +172,7 @@ export function drawStageScene(ctx: CanvasRenderingContext2D, width: number, hei
     ctx.moveTo(start.x, start.y);
     ctx.bezierCurveTo(start.x, middle.y, middle.x, end.y, end.x, end.y);
     ctx.lineWidth = active ? 1.7 : 1.1;
-    ctx.strokeStyle = active ? colors.accent : '#888';
+    ctx.strokeStyle = active ? colors.accent : colors.wire;
     ctx.stroke();
   };
 

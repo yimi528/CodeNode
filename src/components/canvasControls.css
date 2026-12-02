@@ -29,10 +29,20 @@
 }
 
 .canvas-view-strip {
-  position: relative;
   flex-wrap: wrap;
   justify-content: flex-end;
   max-width: 100%;
+}
+
+.canvas-display-controls {
+  display: flex;
+  gap: 2px;
+}
+
+.canvas-view-strip > [data-action='fit'] + .canvas-display-controls {
+  padding-left: 4px;
+  margin-left: 2px;
+  border-left: 1px solid var(--glass-border);
 }
 
 .canvas-actions .canvas-history-controls,
@@ -120,27 +130,6 @@
   filter: brightness(1.12);
 }
 
-.glass-theme.ui-clean .canvas-command-menu {
-  position: static;
-}
-
-.glass-theme.ui-clean .canvas-command-menu > .toolbar-menu {
-  right: 0;
-  left: auto;
-  max-width: calc(100cqw - 24px);
-  max-height: min(420px, calc(100cqh - 104px));
-}
-
-.canvas-command-menu .toolbar-menu button svg {
-  flex: none;
-  width: 16px;
-  height: 16px;
-}
-
-.canvas-command-menu .toolbar-menu button span {
-  flex: 1;
-}
-
 .canvas-wrap .react-flow__minimap.canvas-minimap {
   top: calc(100% + 8px);
   right: 0;
@@ -188,7 +177,6 @@
 }
 .canvas-tool-tip strong { display: block; margin-bottom: 2px; }
 
-.canvas-actions .canvas-command-menu > summary,
 .canvas-actions .canvas-run-trigger {
   display: inline-flex; align-items: center; justify-content: center; gap: 4px;
   width: auto; height: 28px; padding: 0 7px; font: inherit; font-size: 12px;

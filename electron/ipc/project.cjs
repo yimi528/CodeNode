@@ -550,6 +550,8 @@ function register(ctx) {
     try { job.child.stdin.write(String(input ?? '') + '\n'); return { ok: true }; } catch { return { ok: false }; }
   });
 
+  ipcMain.handle('skills:install-github', (_event, root, link, selected) =>
+    require('../tools/githubSkill.cjs').install(root, link, selected, require('electron').net.fetch));
   ipcMain.handle('extensions:add', (_event,root,input) => require('../tools/extensionSetup.cjs').add(root,input));
 
   ipcMain.handle('extensions:list', async (_event, root) => {

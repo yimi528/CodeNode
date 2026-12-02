@@ -50,6 +50,7 @@ contextBridge.exposeInMainWorld('codenode', {
     ipcRenderer.on('project:run:event', listener);
     return () => ipcRenderer.removeListener('project:run:event', listener);
   },
+  installGithubSkill: (root, link, selected) => ipcRenderer.invoke('skills:install-github', root, link, selected),
   addExtensions: (root,input) => ipcRenderer.invoke('extensions:add', root,input),
   listExtensions: (root) => ipcRenderer.invoke('extensions:list', root),
   saveProject: (target, payload) => ipcRenderer.invoke('project:save', target, payload),

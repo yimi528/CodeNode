@@ -55,6 +55,8 @@ export default function GoalOverview() {
   const addButton = useRef<HTMLButtonElement>(null);
   const detail = goals.find(goal => goal.id === selectedGoalId);
   const visible = goals.filter(goal => goal.status !== 'archived');
+  const columns = Math.max(1, Math.min(3, Math.floor((availableWidth + 14) / (CARD_WIDTH + 14))));
+  const cardWidth = Math.floor((availableWidth - (columns - 1) * 14) / columns);
   const attention = goalAttention(goals);
 
   useEffect(() => {
@@ -118,19 +120,39 @@ export default function GoalOverview() {
 
   return <section className="goal-overview" aria-label="目标总览">
     <header className="overview-project-header">
-      <span>{root?.split(/[\\/]/).pop() || '当前项目'}</span>
-      <div>
-        <button className="overview-refresh" aria-label="刷新目标总览" title="刷新目标" onClick={() => void refresh(root)}>↻</button>
-        <button className="overview-create" disabled={!root} onClick={addDraft}>＋ 新建目标</button>
+      <div className="overview-heading-row">
+        <button type="button" className="overview-refresh" aria-label="刷新目标总览" title="刷新目标总览" onClick={() => void refresh(root)}>
+          <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M13 3.8a9 9 0 1 0 7.2 7.2M11.8 7.7a5 5 0 1 0 4.5 4.5M11.2 12.8l7-7" />
+            <path d="m17 7 .1-3.2L20.5 1v2.8l2.5.1-3.1 3.2Z" fill="currentColor" strokeWidth="1" />
+          </svg>
+        </button>
+        <div className="overview-brief">
+          <h1>项目目标</h1>
+          <p>跟踪任务进度与验收结果</p>
+        </div>
+        <button ref={addButton} type="button" className="overview-create" aria-label="新建目标" title="新建目标" disabled={!root} onClick={addDraft}>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true"><path d="M8 2.5v11M2.5 8h11" /></svg>
+        </button>
       </div>
+      {attention.length > 0 && <details className="overview-attention">
+        <summary>需要你处理 · {attention.length}</summary>
+        {attention.slice(0,6).map(item => <button key={item.key} data-owner={item.owner} data-action={item.action} data-priority={item.priority} aria-label={`需要你处理：${item.label} · ${item.text} · ${item.goal.title}`} onClick={() => openEditor(item.goalId,item.taskId)}>
+          <span className="overview-attention-label">{item.label}</span>
+          <span><strong>{item.text}</strong><small>{item.goal.title}</small></span>
+          <span aria-hidden="true">›</span>
+        </button>)}
+        {attention.length > 6 && <div className="overview-attention-overflow">
+          <button type="button" data-action="open-full-attention" data-owner="user" data-goal-id={attention[6].goalId} data-goal-title={attention[6].goal.title} onClick={() => openEditor(attention[6].goalId,attention[6].taskId)}>
+            查看剩余 {attention.length-6} 项
+          </button>
+        </div>}
+      </details>}
     </header>
-    <div className="overview-brief"><div className="overview-brief-icon" aria-hidden="true">✦</div><div><span>项目简报</span><h1>{attention.length?'有一些事项需要你处理':visible.length?'继续推进你的目标':'从一个目标开始'}</h1><p>{attention.length?`${attention.length} 项待处理事项，先核对预算、处理决定或运行复核，再跟进阻塞与等待。`:visible.length?`${visible.filter(g=>g.status==='active').length} 个目标正在进行，任务与验收进度都在这里。`:'描述你想完成的事，CodeNode 会帮你管理任务和验收。'}</p></div></div>
-    {!!attention.length&&<section className="overview-attention"><h2>需要你处理 <span>{attention.length}</span></h2>{attention.slice(0,6).map(item=><button key={item.key} data-owner={item.owner} data-action={item.action} data-priority={item.priority} aria-label={`需要你处理：${item.label} · ${item.text} · ${item.goal.title}`} onClick={()=>openEditor(item.goalId,item.taskId)}><span className="overview-attention-label">{item.label}</span><span><strong>{item.text}</strong><small>{item.goal.title}</small></span><span aria-hidden="true">›</span></button>)}{attention.length>6&&<div className="overview-attention-overflow"><button type="button" data-action="open-full-attention" data-owner="user" data-goal-id={attention[6].goalId} data-goal-title={attention[6].goal.title} aria-label={`在目标编辑器查看剩余 ${attention.length-6} 项待办`} onClick={()=>openEditor(attention[6].goalId,attention[6].taskId)}>查看剩余 {attention.length-6} 项</button></div>}</section>}
     <section className="overview-goals">
-      <div className="overview-list-heading"><h2>全部目标{visible.length > 0 && <span>{visible.length}</span>}</h2></div>
       <div ref={board} className="overview-goal-list" aria-label="项目目标列表">
         {visible.map(goal => {
-          const width = widths[goal.id] || CARD_WIDTH;
+          const width = widths[goal.id] || cardWidth;
           const done = goal.tasks.filter(task => task.status === 'completed').length;
           const status = goal.status === 'completed' && goal.complete === false ? '需重新核验' : stateName[goal.status] || goal.status;
           return <div className="overview-goal-item" key={goal.id} style={{ flexBasis: width }}>
@@ -160,7 +182,6 @@ export default function GoalOverview() {
             />
           </div>;
         })}
-        <button ref={addButton} type="button" className="overview-add-draft" disabled={!root} onClick={addDraft}>＋ 新建目标</button>
       </div>
       <section ref={editorRef} className="overview-goal-editor with-goal-graph" hidden={!editor} aria-label="目标详情" onKeyDown={event => {
         if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('.tool-dialog,.global-settings,.mm-dialog')) {

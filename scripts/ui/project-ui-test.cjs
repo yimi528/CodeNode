@@ -399,9 +399,8 @@ app.whenReady().then(async () => {
         }
         await js(`[...document.querySelectorAll('.plugin-navigation nav button')].find(b=>b.textContent.includes('技能')).click()`);await sleep(80);
         assert.equal(await js(`document.querySelector('.extensions-heading h2').textContent`),'技能');
-        await js(`document.querySelector('.extensions-add').click()`);await sleep(80);
-        assert.equal(await js(`document.querySelector('[aria-label="扩展类型"]').value`),'skills');
-        await js(`document.querySelector('.extension-connect-head button').click();document.querySelector('.toolbar-navigation-toggle').click()`);await sleep(80);
+        assert.ok(await js(`!!document.querySelector('[aria-label="GitHub 技能链接"]')`));
+        await js(`document.querySelector('.toolbar-navigation-toggle').click()`);await sleep(80);
         assert.equal(await js(`!!document.querySelector('.plugin-navigation')`),false);
         await js(`document.querySelector('.toolbar-navigation-toggle').click();document.querySelector('.activity-bar button[aria-label="工作台"]').click()`);await sleep(80);
         assert.equal(await js(`document.querySelector('.pp-input').value`),'离开工作台也要保留这份草稿');
@@ -422,8 +421,13 @@ app.whenReady().then(async () => {
       const js=code=>win.webContents.executeJavaScript(code);
       win.setSize(1300,850);win.showInactive();
       await js(`window.__codenodeUi.getState().openSettings('extensions')`);
-      await waitFor(async()=>await js(`!!document.querySelector('.extension-connector')`),'插件接入入口');
-      assert.equal(await js(`getComputedStyle(document.querySelector('.extensions-connect-grid')).gridTemplateColumns.split(' ').length`),2);
+      await waitFor(() => js("!!document.querySelector('.project-tools .extensions-add')"), '项目工具接入入口');
+      await js("document.querySelector('.extensions-add').click()");
+      await waitFor(() => js("!!document.querySelector('[aria-label=扩展类型]')"), '工具接入表单');
+      await js("const type = document.querySelector('[aria-label=扩展类型]'); type.value = 'mcp'; type.dispatchEvent(new Event('change', {bubbles:true}))");
+      await waitFor(() => js(`!!document.querySelector('[aria-label="MCP 连接方式"]')`), 'MCP 连接方式');
+      await js("document.querySelector('.extension-connect-head button').click()");
+      await sleep(80);
       const fill=async(label,value)=>await js(`(() => {const input=document.querySelector('[aria-label='+${JSON.stringify(JSON.stringify(label))}+']');Object.getOwnPropertyDescriptor(input instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(value)});input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
       await js(`document.querySelector('.extensions-add').click()`);await sleep(80);
       await fill('扩展名称','ui-command');await fill('扩展启动命令','node tools/helper.cjs');await fill('扩展用途','处理项目文件');
@@ -432,10 +436,21 @@ app.whenReady().then(async () => {
       const manifest=path.join(root,'.codenode','extensions.json');
       assert.equal(JSON.parse(fs.readFileSync(manifest,'utf8')).extensions[0].name,'ui-command');
       await waitFor(async()=>await js(`document.querySelector('.extensions-installed')?.textContent.includes('ui-command')`),'已接入列表自动刷新');
-      await js(`[...document.querySelectorAll('.plugin-navigation nav button')].find(button=>button.textContent.includes('技能')).click()`);await sleep(80);await js(`document.querySelector('.extensions-add').click()`);await sleep(80);
-      await fill('扩展名称','ui-skill');await fill('Skill 指令','分析任务时先列出验证步骤。');
-      await js(`document.querySelector('.extension-connect button[type="submit"]').click()`);
-      await waitFor(async()=>await js(`!!document.querySelector('.extensions-notice') && !document.querySelector('.extension-connect')`),'Skill 保存成功');
+      await js(`[...document.querySelectorAll('.plugin-navigation nav button')].find(button=>button.textContent.includes('技能')).click()`);
+      await waitFor(() => js("!!document.querySelector('.skill-install input')"), '技能页直接输入链接');
+      assert.equal(await js("document.querySelectorAll('.skills-panel input,.skills-panel select,.skills-panel textarea').length"),1);
+      await fill('GitHub 技能链接','https://example.com/not-a-skill');
+      await js("document.querySelector('.skill-install button[type=submit]').click()");
+      await waitFor(() => js("document.querySelector('.extension-connect-error')?.textContent.includes('GitHub')"), '拒绝非 GitHub 链接');
+      ipcMain.removeHandler('skills:install-github');
+      ipcMain.handle('skills:install-github', async (_,target,link) => {
+        assert.equal(link,'https://github.com/example/ui-skill');
+        const result=await require('../../electron/tools/extensionSetup.cjs').add(target,{kind:'skills',name:'ui-skill',instructions:'测试技能'});
+        return {...result,names:['ui-skill']};
+      });
+      await fill('GitHub 技能链接','https://github.com/example/ui-skill');
+      await js("document.querySelector('.skill-install').requestSubmit()");
+      await waitFor(() => js("document.querySelector('.skills-panel .extension-entry')?.innerText.includes('ui-skill')"), '链接安装后显示技能');
       assert.equal(JSON.parse(fs.readFileSync(manifest,'utf8')).extensions.length,2);
       await js(`[...document.querySelectorAll('.plugin-navigation nav button')].find(button=>button.textContent.includes('项目工具')).click()`);await sleep(80);
       await js(`document.querySelector('.extensions-add').click()`);await sleep(80);
@@ -465,42 +480,50 @@ app.whenReady().then(async () => {
       const original=await js(`window.codenode.listExtensions(${JSON.stringify(root)})`);
       const rows=await js(`document.querySelectorAll('.extension-entry').length`);
       assert.equal(rows,original.extensions.length);
+      await waitFor(() => js("!document.querySelector('.startup-splash')"), '工具目录可见');
+      assert.equal(await js("getComputedStyle(document.querySelector('.project-tools .extensions-grid')).gridTemplateColumns.split(' ').length"), 2);
       for (const theme of ['light','dark']) {
         await js(`window.__codenodeUi.setState({theme:${JSON.stringify(theme)}})`);await sleep(350);
         assert.equal(await js(`document.documentElement.dataset.theme`),theme);
         console.log('EXTENSION THEME',theme,await js(`getComputedStyle(document.documentElement).getPropertyValue('--glass-text')`));
         const layout=await js(`(() => { const list=document.querySelector('.extensions-list'),rows=[...list.querySelectorAll('details')];return {rows:rows.length,expanded:rows.filter(row=>row.open).length,maxHeight:Math.max(...rows.map(row=>row.getBoundingClientRect().height)),overflow:getComputedStyle(list).overflowY,nested:[...document.querySelectorAll('.plugin-page-content *')].filter(el=>['auto','scroll'].includes(getComputedStyle(el).overflowY)&&el.scrollHeight>el.clientHeight).length};})()`);
-        assert.equal(layout.expanded,0);assert.ok(layout.maxHeight<90);assert.equal(layout.nested,0);
+        assert.equal(layout.expanded,0);assert.ok(layout.maxHeight > 0 && layout.maxHeight < 90);assert.equal(layout.nested,0);
         fs.mkdirSync(path.join(__dirname,"../../out"),{recursive:true});
         fs.writeFileSync(path.join(__dirname,"../../out",'extensions-'+theme+'.png'),(await win.webContents.capturePage()).toPNG());
       }
-      await js(`(() => {const input=document.querySelector('[aria-label="搜索扩展与工具"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'workbench_edit');input.dispatchEvent(new Event('input',{bubbles:true}));})()`);await sleep(80);
+      assert.equal(await js("!!document.querySelector('.project-tools [aria-label=扩展分类]')"), false);
+      const search = term => js(`(() => {const input=document.querySelector('[aria-label="搜索扩展与工具"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(term)});input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+      for (const term of ['workbench_edit', '画布编辑']) {
+        await search(term);
+        await waitFor(() => js("document.querySelectorAll('.extension-entry').length === 1 && document.querySelector('.extension-tool-id').textContent === 'workbench_edit'"), '搜索 ' + term);
+      }
       assert.equal(await js(`document.querySelectorAll('.extension-entry').length`),1);
       await js(`document.querySelector('.extension-entry summary').click()`);await sleep(80);
       assert.equal(await js(`document.querySelector('.extension-entry').open`),true);
       assert.equal(await js(`document.querySelector('.extension-detail p').textContent`),
         original.extensions.find(item => item.name === 'workbench_edit').description);
-      await js(`document.querySelector('[data-category="mcp"]').click()`);await sleep(80);
+      await search('无匹配工具用例');await sleep(80);
       assert.equal(await js(`!!document.querySelector('.extensions-empty')`),true);
       await js(`document.querySelector('.extensions-empty button').click()`);await sleep(80);
       ipcMain.removeHandler('extensions:list');
       let fixtureError=true;
-      ipcMain.handle('extensions:list',async()=>fixtureError ? {ok:false,error:'测试读取失败'} : {ok:true,extensions:[...original.extensions,{name:'demo-mcp',kind:'mcp',description:'用于验证登记信息展示',enabled:false,source:'fixture'}]});
+      ipcMain.handle('extensions:list',async()=>fixtureError ? {ok:false,error:'测试读取失败'} : {ok:true,extensions:[...original.extensions,{name:'demo-service',kind:'mcp',description:'用于验证登记信息展示',enabled:false,source:'fixture'}]});
       await js(`document.querySelector('.extensions-refresh').click()`);
       await waitFor(async()=>await js(`!!document.querySelector('.extensions-empty[role="alert"]')`),'读取失败提示');
       fixtureError=false;
       await js(`document.querySelector('.extensions-empty button').click()`);
       await waitFor(async()=>await js(`document.querySelectorAll('.extension-entry').length===${rows+1}`),'重试刷新');
-      await js(`document.querySelector('[data-category="mcp"]').click()`);await sleep(80);
+      await search('MCP');await sleep(80);
       assert.equal(await js(`document.querySelectorAll('.extension-entry').length`),1);
       assert.equal(await js(`document.querySelector('.extension-state').textContent`),'已停用');
+      assert.equal(await js(`document.querySelector('.extensions-installed .extension-kind').innerText`),'MCP');
       for (const width of [700,500]) {
         win.setSize(width,740);await sleep(150);
         const overflow=await js(`(() => {const el=document.querySelector('.plugin-page');return el.scrollWidth>el.clientWidth})()`);
         assert.equal(overflow,false,'extension controls must fit at '+width);
       }
       await js(`window.__codenodeUi.getState().setAppPage('workbench')`);win.setSize(1300,850);await sleep(80);
-      console.log('EXTENSIONS UI: PASS (actual counts, summaries, search, filters, details, error/retry, disabled state, one scroll, both themes, narrow layouts)');
+      console.log('EXTENSIONS UI: PASS (actual counts, summaries, search by type, details, error/retry, disabled state, one scroll, both themes, narrow layouts)');
     }
     if (process.env.CODENODE_NIGHT_PALETTE_UI_TEST === '1') {
       const js=code=>win.webContents.executeJavaScript(code);
@@ -529,14 +552,19 @@ app.whenReady().then(async () => {
     if (process.env.CODENODE_UI_PREFERENCES_TEST === '1') {
       const js = code => win.webContents.executeJavaScript(code);
       win.showInactive();
-      await js(`window.__codenodeUi.getState().openSettings('layout')`); await sleep(100);
-      await js(`(() => {document.querySelector('.settings-advanced').open=true;const input=document.querySelector('input[aria-label="菜单宽度"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'280');input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
-      await js(`(() => {const label=[...document.querySelectorAll('.settings-row')].find(el=>el.textContent==='显示快捷键提示');label.querySelector('input').click()})()`); await sleep(80);
-      assert.equal(await js(`window.__codenodeUi.getState().preferences.menuWidth`),280);
+      await js(`window.__codenodeUi.getState().openSettings('layout')`);
+      await waitFor(() => js(`[...document.querySelectorAll('.settings-row')].some(el=>el.textContent==='显示快捷键提示')`), '加载画布设置');
+      await js(`(() => {
+        const shortcuts=[...document.querySelectorAll('.settings-row')].find(el=>el.textContent==='显示快捷键提示');
+        shortcuts.closest('details').open=true;
+        shortcuts.querySelector('input').click();
+      })()`); await sleep(80);
       assert.equal(await js(`window.__codenodeUi.getState().preferences.showShortcuts`),false);
-      await js(`window.__codenodeUi.getState().updatePreferences({menuRowHeight:40,showGroupLabels:false,visibleActions:['terminal','duplicate'],hideDisabledActions:true,autoCollapseSidebars:false});window.__codenodeUi.getState().closeSettings();document.querySelector('.toolbar-dropdown').open=true`); await sleep(100);
-      const configured=await js(`(() => {const menu=document.querySelector('.toolbar-menu');return {width:menu.getBoundingClientRect().width,labels:menu.querySelectorAll('.toolbar-menu-label').length,shortcuts:menu.querySelectorAll('kbd').length,ids:[...menu.querySelectorAll('[data-action]')].map(el=>el.dataset.action),height:menu.querySelector('[data-action]').getBoundingClientRect().height};})()`);
-      assert.deepEqual(configured,{width:280,labels:0,shortcuts:0,ids:['links','snap','minimap'],height:40});
+      await js(`window.__codenodeUi.getState().updatePreferences({visibleActions:['terminal','duplicate'],hideDisabledActions:true,autoCollapseSidebars:false});window.__codenodeUi.getState().closeSettings();document.querySelector('[aria-label="切换到画布"]')?.click()`);
+      await waitFor(async()=>await js(`!!document.querySelector('.canvas-display-controls')`),'打开画布工具栏');
+      const actions=await js(`[...document.querySelectorAll('.canvas-display-controls [data-action]')].map(el=>el.dataset.action)`);
+      assert.deepEqual(actions,['links','snap','minimap']);
+      assert.equal(await js(`document.querySelector('[aria-label="撤销"]').dataset.tipHeading`),'撤销');
       const saved=await js(`JSON.stringify(window.__codenodeUi.getState().preferences)`);
       await js(`window.__codenodeUi.getState().toggleTheme()`); await sleep(80);
       assert.equal(await js(`JSON.stringify(window.__codenodeUi.getState().preferences)`),saved);
@@ -546,16 +574,16 @@ app.whenReady().then(async () => {
       await waitFor(async()=>await js(`!!document.querySelector('.toolbar-navigation-toggle')`).catch(()=>false),'配置重新加载');
       assert.equal(await js(`JSON.stringify(window.__codenodeUi.getState().preferences)`),saved);
       await js(`window.__codenodeUi.getState().resetPreferences();window.__codenodeUi.setState({theme:'light',navigationOpen:true,conversationOpen:true})`); await sleep(80);
-      assert.equal(await js(`window.__codenodeUi.getState().preferences.menuWidth`),220);
+      assert.equal(await js(`window.__codenodeUi.getState().preferences.showShortcuts`),true);
       await js(`localStorage.setItem('codenode.uiPreferences',JSON.stringify({menuWidth:99999,menuRowHeight:'oops',visibleActions:['unknown','terminal','terminal']}))`);
       win.webContents.reload(); await sleep(400);
       await js(`window.__codenodeProject.getState().loadRoot(${JSON.stringify(root)})`);
       await js(`window.__codenodeProject.getState().setProjectFile(${JSON.stringify(projectFile)})`);
       await waitFor(async()=>await js(`!!document.querySelector('.toolbar-navigation-toggle')`).catch(()=>false),'异常配置恢复');
       const sanitized=await js(`window.__codenodeUi.getState().preferences`);
-      assert.equal(sanitized.menuWidth,360); assert.equal(sanitized.menuRowHeight,34);assert.deepEqual(sanitized.visibleActions,['terminal','workflow','properties']);
+      assert.equal('menuWidth' in sanitized,false); assert.equal('menuRowHeight' in sanitized,false); assert.deepEqual(sanitized.visibleActions,['terminal','workflow','properties']);
       await js(`window.__codenodeUi.getState().resetPreferences()`);
-      console.log('UI PREFERENCES: PASS (settings controls, immediate menu changes, reload persistence, shared themes, defaults, validation)');
+      console.log('UI PREFERENCES: PASS (settings controls, immediate toolbar changes, reload persistence, shared themes, defaults, validation)');
     }
     if (process.env.CODENODE_THEME_PARITY_UI_TEST === '1') {
       assert.equal(await win.webContents.executeJavaScript(`document.querySelectorAll(".workspace-tabs").length`),0);
@@ -564,25 +592,27 @@ app.whenReady().then(async () => {
       assert.equal(await win.webContents.executeJavaScript(`document.querySelectorAll(".conversation-head button").length`),0);
       const js = code => win.webContents.executeJavaScript(code);
       win.setSize(1300,850); win.showInactive(); await sleep(150);
+      await js(`document.querySelector('[aria-label="切换到画布"]')?.click()`);
+      await waitFor(async()=>await js(`!!document.querySelector('.canvas-view-strip')`),'打开画布工具栏');
       await js(`window.__codenodeUi.setState({theme:'light',navigationOpen:true,conversationOpen:true}); const input=document.querySelector('.pp-input');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,'切换主题保留草稿');input.dispatchEvent(new Event('input',{bubbles:true}));`);
       await sleep(100);
       for (const navigationOpen of [true,false]) {
         for (const conversationOpen of [true,false]) {
-          await js(`window.__codenodeUi.setState({theme:'light',navigationOpen:${navigationOpen},conversationOpen:${conversationOpen}});document.querySelector('.toolbar-dropdown').open=true`);
+          await js(`window.__codenodeUi.setState({theme:'light',navigationOpen:${navigationOpen},conversationOpen:${conversationOpen}})`);
           await sleep(100);
           const snapshot = `(() => {
             const ui=window.__codenodeUi.getState(), ss=window.__codenodeSession.getState();
-            const selectors=['.toolbar','.toolbar-navigation-toggle','.project-navigation','.workspace-tabs','.conversation-right','.pp-composer','.toolbar-menu'];
+            const selectors=['.toolbar','.toolbar-navigation-toggle','.project-navigation','.workspace-tabs','.conversation-right','.pp-composer','.canvas-view-strip'];
             return {state:{navigationOpen:ui.navigationOpen,conversationOpen:ui.conversationOpen,navigationWidth:ui.navigationWidth,conversationWidth:ui.conversationWidth,sideTab:ui.sideTab,activeId:ss.activeId,messages:ss.messages},
               draft:document.querySelector('.pp-input').value,model:document.querySelector('.model-connection-trigger').title,
-              controls:[...document.querySelectorAll('.toolbar button,.toolbar summary,.toolbar-menu-label')].map(el=>({text:el.textContent,label:el.getAttribute('aria-label'),disabled:!!el.disabled,expanded:el.getAttribute('aria-expanded')})),
+              controls:[...document.querySelectorAll('.toolbar button,.canvas-view-strip button')].map(el=>({text:el.textContent,label:el.getAttribute('aria-label'),disabled:!!el.disabled,expanded:el.getAttribute('aria-expanded')})),
               layout:selectors.map(selector=>{const el=document.querySelector(selector);if(!el)return null;const r=el.getBoundingClientRect(),s=getComputedStyle(el);return {selector,x:r.x,y:r.y,width:r.width,height:r.height,display:s.display,position:s.position,visibility:s.visibility,pointerEvents:s.pointerEvents}})};
           })()`;
           const day=await js(snapshot);
-          const dayColor=await js(`getComputedStyle(document.querySelector('.toolbar-menu')).backgroundColor`);
+          const dayColor=await js(`getComputedStyle(document.querySelector('.canvas-view-strip')).backgroundColor`);
           await js(`window.__codenodeUi.getState().toggleTheme()`); await sleep(100);
           assert.deepEqual(await js(snapshot),day,'theme must preserve layout, controls and work state');
-          assert.notEqual(await js(`getComputedStyle(document.querySelector('.toolbar-menu')).backgroundColor`),dayColor);
+          assert.notEqual(await js(`getComputedStyle(document.querySelector('.canvas-view-strip')).backgroundColor`),dayColor);
           assert.equal(await js(`localStorage.getItem('codenode.theme')`),'dark');
           for (const theme of ['dark','light']) {
             assert.equal(await js(`document.documentElement.dataset.theme`),theme);
@@ -593,7 +623,6 @@ app.whenReady().then(async () => {
             await js(`document.querySelector('.conversation-toggle').click()`);
             await js(`window.__codenodeUi.getState().toggleTheme()`); await sleep(80);
           }
-          await js(`document.querySelector('.toolbar-dropdown').open=false`);
         }
       }
       await js(`window.__codenodeUi.setState({navigationOpen:true,conversationOpen:true,theme:'light'})`);
@@ -613,39 +642,25 @@ app.whenReady().then(async () => {
       await sleep(80);
       assert.equal(await js(`!!document.querySelector('.project-navigation')`),true);
       assert.equal(await js(`document.querySelector('.toolbar-navigation-toggle').getAttribute('aria-expanded')`),'true');
+      await js(`document.querySelector('[aria-label="切换到画布"]')?.click()`);
+      await waitFor(async()=>await js(`!!document.querySelector('.canvas-view-strip')`),'打开画布工具栏');
       for (const theme of ['light', 'dark']) {
-        for (const width of [1300, 500, 360]) {
+        for (const width of [1300, 900, 720]) {
           win.setSize(width, 800); win.showInactive();
           await js(`window.__codenodeUi.setState({theme:${JSON.stringify(theme)}})`);
           await sleep(100);
-          await js(`document.querySelector('.toolbar-dropdown').open=false`);
-          await js(`document.querySelector('.toolbar-dropdown summary').click()`);
-          await sleep(100);
-          const menu = await js(`(() => {
-            const el=document.querySelector('.toolbar-menu'), r=el.getBoundingClientRect(), s=getComputedStyle(el);
-            const buttons=[...el.querySelectorAll('button')].filter(b=>b.getBoundingClientRect().height);
-            return {left:r.left,right:r.right,bottom:r.bottom,width:r.width,background:s.backgroundColor,
-              rows:buttons.map(b=>b.getBoundingClientRect().height),labels:[...el.querySelectorAll('.toolbar-menu-label')].map(b=>b.textContent),
-              arrangeDisabled:buttons.find(b=>b.textContent.includes('自动整理')).disabled,
-              manualSaveVisible:[...el.querySelectorAll('button')].some(button=>button.textContent.includes('保存项目')&&button.getBoundingClientRect().height>0)};
+          const controls = await js(`(() => {
+            const canvas=document.querySelector('.canvas-wrap').getBoundingClientRect();
+            const strip=document.querySelector('.canvas-view-strip').getBoundingClientRect();
+            const buttons=[...document.querySelectorAll('.canvas-display-controls button')];
+            return {
+              contained:strip.left>=canvas.left && Math.abs(canvas.right-strip.right-12)<=1 &&
+                Math.abs(strip.top-canvas.top-12)<=1 && strip.bottom<=canvas.bottom,
+              actions:buttons.map(button=>button.dataset.action),
+              arrangeDisabled:buttons.find(button=>button.dataset.action==='arrange')?.disabled,
+            };
           })()`);
-          assert.equal(menu.width, 220);
-          assert.ok(menu.left>=0 && menu.right<=width && menu.bottom<=800, JSON.stringify(menu));
-          assert.ok(!menu.background.startsWith('rgba'), 'menu surface must be opaque');
-          assert.ok(menu.rows.every(height=>height===34), JSON.stringify(menu.rows));
-          assert.deepEqual(menu.labels, ['布局','显示与对齐']);
-          assert.equal(menu.arrangeDisabled,true);
-          assert.equal(menu.manualSaveVisible,false, JSON.stringify({width,menu}));
-          if (width===1300) {
-            win.showInactive(); await sleep(150);
-            const bounds=await js(`(() => { const r=document.querySelector('.toolbar-menu').getBoundingClientRect();return {x:Math.floor(r.x)-8,y:Math.floor(r.y)-8,width:Math.ceil(r.width)+16,height:Math.ceil(r.height)+16};})()`);
-            fs.mkdirSync(path.join(__dirname,"../../out"),{recursive:true});
-            fs.writeFileSync(path.join(__dirname,"../../out",'canvas-menu-'+theme+'.png'),(await win.webContents.capturePage(bounds)).toPNG());
-
-          }
-          await js(`document.querySelector('.toolbar-menu button:not(:disabled)').focus();document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
-          assert.equal(await js(`document.querySelector('.toolbar-dropdown').open`),false);
-          assert.equal(await js(`document.activeElement===document.querySelector('.toolbar-dropdown summary')`),true);
+          assert.deepEqual(controls,{contained:true,actions:['arrange','links','snap','minimap'],arrangeDisabled:true});
         }
       }
       win.setSize(1300,850);
@@ -655,11 +670,8 @@ app.whenReady().then(async () => {
       await sleep(80);
       await js(`document.querySelector('.node-action-list [data-action="duplicate"]').click()`);
       assert.equal(await js(`window.__codenodeStore.getState().nodes.length`),2);
-      assert.equal(await js(`document.querySelector('.toolbar-dropdown').open`),false);
-      await js(`document.querySelector('.toolbar-dropdown summary').click();document.querySelector('.toolbar-save-state').dispatchEvent(new Event('pointerdown',{bubbles:true}))`);
-      assert.equal(await js(`document.querySelector('.toolbar-dropdown').open`),false);
       await js(`window.__codenodeStore.getState().clear()`);
-      console.log('CANVAS MENU UI: PASS (both themes, three widths, disabled state, copy, dismissal, keyboard focus)');
+      console.log('CANVAS TOOLBAR UI: PASS (both themes, three widths, disabled state, copy)');
     }
     if (process.env.CODENODE_RESPONSIVE_UI_TEST === '1') {
       for (const theme of ['light','dark']) {

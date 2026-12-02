@@ -60,7 +60,20 @@
     "read_file": "读取文本、代码及常见文档文件",
     "get_workbench_model": "查看当前画布中的节点、连线和整体结构",
     "workbench_edit": "创建、编辑、连接和整理画布节点",
-    "write_file": "向项目文件写入内容"
+    "write_file": "向项目文件写入内容",
+    "project_overview": "查看目录结构、语言分布和代码审查结果",
+    "file_ops": "读取文档，创建、改写或编辑项目文件",
+    "list_files": "浏览目录，按路径或通配符查找文件",
+    "search_files": "搜索项目文件中的文本并定位到行",
+    "symbol_nav": "定位代码定义、引用和调用关系",
+    "terminal": "执行项目命令并查看运行输出",
+    "ask_user": "向用户提问并等待选择或回复",
+    "web": "从指定网址获取网页正文",
+    "retrieve_context": "从项目内容中检索与任务相关的片段",
+    "memory": "查找已存记忆，或经确认保存新记忆",
+    "update_plan": "更新会话的任务步骤、依赖和完成状态",
+    "read_skill": "列出项目技能或读取完整指令",
+    "worktree": "创建隔离工作树，预览并合并更改"
   },
   "displayNames": {
     "get_workbench_model": "画布结构",
@@ -69,7 +82,20 @@
     "read_file": "读取文件",
     "write_file": "写入文件",
     "edit_file": "编辑文件",
-    "find_files": "查找文件"
+    "find_files": "查找文件",
+    "project_overview": "项目概览",
+    "file_ops": "文件读写",
+    "list_files": "文件列表",
+    "search_files": "全文搜索",
+    "symbol_nav": "符号导航",
+    "terminal": "终端命令",
+    "ask_user": "询问用户",
+    "web": "网页读取",
+    "retrieve_context": "上下文检索",
+    "memory": "长期记忆",
+    "update_plan": "执行计划",
+    "read_skill": "读取技能",
+    "worktree": "Git 工作树"
   },
   "connectors": [
     {

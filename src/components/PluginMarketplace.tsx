@@ -8,7 +8,7 @@ const projectPlugins = [
   { name: 'git_recent_commits', title: '提交速览', icon: 'history', command: 'git --no-pager log -12 --oneline --decorate', description: '读取最近 12 次提交的摘要、哈希和分支标记。' },
   { name: 'git_tracked_files', title: '受控文件清单', icon: 'file', command: 'git -c core.quotepath=false ls-files', description: '列出当前仓库纳入版本管理的文件及其路径。' },
 ] as const;
-const categories = ['全部', '画布编辑', '版本控制'] as const;
+const categories = [{label: '全部', icon: 'grid'}, {label: '画布编辑', icon: 'pen'}, {label: '版本控制', icon: 'branch'}] as const;
 
 type Props = {
   root: string | null;
@@ -55,10 +55,10 @@ export default function PluginMarketplace({root, items, loading, error, refresh,
       <label className="extensions-search"><MarketIcon name="search"/><input type="search" aria-label="搜索市场插件" placeholder="搜索插件" value={query} onChange={e => setQuery(e.target.value)}/></label>
     </header>
     <div className="market-controls">
-      <nav aria-label="市场分类">{categories.map(value => <button key={value} aria-pressed={category === value} onClick={() => setCategory(value)}>{value}</button>)}</nav>
-      <button className="market-manage" onClick={manage}>项目工具</button>
+      <nav aria-label="市场分类">{categories.map(({label, icon}) => <button key={label} aria-pressed={category === label} onClick={() => setCategory(label)}><MarketIcon name={icon}/>{label}</button>)}</nav>
+      <button className="market-manage" onClick={manage}><MarketIcon name="tools"/>项目工具</button>
     </div>
-    {error && <p role="alert">{error} <button onClick={refresh}>重新读取安装状态</button></p>}
+    {error && <p role="alert">{error} <button onClick={refresh}><MarketIcon name="retry"/>重新读取安装状态</button></p>}
     {notice && <p className="extensions-notice" role="status">{notice}</p>}
     {failure && <p className="extension-connect-error" role="alert">{failure}</p>}
     {showVector && <div className="market-vector">
@@ -71,9 +71,11 @@ export default function PluginMarketplace({root, items, loading, error, refresh,
           <span className={'market-icon icon-' + plugin.icon}><MarketIcon name={plugin.icon}/></span>
           <div className="market-copy"><h4>{plugin.title}</h4><p>{plugin.description}</p></div>
           <details><summary aria-label={'查看命令 · ' + plugin.title} title="查看命令"><MarketIcon name="chevron"/></summary><code>{plugin.command}</code></details>
-          <button disabled={!root || loading || !!error || !!pending || !!installed} onClick={() => void install(plugin)}>{installed ? (installed.enabled === false ? '已停用' : '已安装') : pending === plugin.name ? '安装中…' : '安装到项目'}</button>
+          <button disabled={!root || loading || !!error || !!pending || !!installed} onClick={() => void install(plugin)}>
+            <MarketIcon name={installed ? (installed.enabled === false ? 'pause' : 'check') : pending === plugin.name ? 'history' : 'install'}/>
+            {installed ? (installed.enabled === false ? '已停用' : '已安装') : pending === plugin.name ? '安装中…' : '安装到项目'}</button>
         </article>;
       })}</div></section>}
-    {!showVector && !visible.length && <div className="extensions-empty"><strong>没有匹配的插件</strong><p>尝试其他关键词或查看全部分类。</p><button onClick={() => {setCategory('全部');setQuery('');}}>查看全部插件</button></div>}
+    {!showVector && !visible.length && <div className="extensions-empty"><strong>没有匹配的插件</strong><p>尝试其他关键词或查看全部分类。</p><button onClick={() => {setCategory('全部');setQuery('');}}><MarketIcon name="grid"/>查看全部插件</button></div>}
   </section>;
 }

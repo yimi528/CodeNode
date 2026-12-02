@@ -7,3 +7,26 @@
   cursor: grab;
 }
 .stage-scene-canvas:active { cursor: grabbing; }
+
+.stage-orientation {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 12px 2px 0;
+  border: 1px solid var(--replay-rim);
+  border-radius: 12px;
+  background: var(--replay-sheet);
+  color: var(--replay-text);
+  user-select: none;
+}
+.stage-orientation svg { flex: none; font: 600 10px system-ui, sans-serif; }
+.stage-view-direction { display: block; font-size: 12px; font-weight: 600; }
+.stage-orientation button {
+  margin-top: 3px; padding: 2px 0; border: 0; background: transparent; color: var(--replay-muted);
+  font: inherit; font-size: 11px; cursor: pointer;
+}
+.stage-orientation button:hover { color: var(--replay-text); text-decoration: underline; }
+.stage-orientation button:focus-visible { outline: 2px solid var(--replay-up); outline-offset: 2px; }

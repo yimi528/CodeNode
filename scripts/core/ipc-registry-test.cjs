@@ -24,7 +24,7 @@ const EXPECTED = {
     'graph:save', 'graph:open',
     'project:choose', 'project:create', 'project:recent-list', 'project:recent-remember', 'project:recent-forget', 'project:recent-clear', 'project:list', 'project:read', 'project:open-document', 'project:write', 'project:search',
     'project:run', 'project:run:start', 'project:run:stop', 'project:run:input', 'project:workflow-state', 'project:workflow-execute',
-    'project:save', 'project:load', 'extensions:list', 'extensions:add',
+    'project:save', 'project:load', 'extensions:list', 'extensions:add', 'skills:install-github',
   ],
   'agent.cjs': [
     'message:copy','agent:feedback-state',

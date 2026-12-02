@@ -109,6 +109,7 @@ const WINDOW_FRAME_COLOR = '#222222';
 
 function createWindow() {
   const win = new BrowserWindow({
+    show: false,
     width: 1280,
     height: 820,
     // 侧栏改成可收起的 tab 面板后，窄窗口不再需要 960 硬下限：
@@ -149,11 +150,15 @@ function createWindow() {
     callback(allowed);
   });
 
-  if (DEV_SERVER_URL) {
-    win.loadURL(DEV_SERVER_URL);
-  } else {
-    win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
-  }
+  const loaded = DEV_SERVER_URL
+    ? win.loadURL(DEV_SERVER_URL)
+    : win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+  // ready-to-show 可能只画完空 HTML。等首屏布局与主题提交到合成器后再显示。
+  loaded.then(() => win.webContents.executeJavaScript(
+    'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))'
+  )).catch(error => console.error('[startup]', error)).finally(() => {
+    if (!win.isDestroyed()) win.show();
+  });
 
   if (process.env.CODENODE_TEST) {
     win.webContents.once('did-finish-load', async () => {

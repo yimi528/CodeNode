@@ -63,12 +63,12 @@ app.whenReady().then(async()=>{try{
     assert.equal(before.tasks[1].runIds.length,0,'the dependent stage waits for actual predecessor evidence');
     assert.match(before.tasks[0].lastRun.summary,/ACP_RUNTIME_OK/,'the real ACP transport ran through the shared Agent path');
     await js(`document.querySelector('[aria-label="关闭目标编辑"]').click()`);
-    await until(()=>js('document.querySelector(".overview-editor-mask").hidden'),'editor closed');
+    await until(()=>js('document.querySelector(".with-goal-graph").hidden'),'editor closed');
     await js(`(()=>{window.__codenodeUi.getState().updatePreferences({workbenchView:'overview'});document.querySelector('.overview-create').click();})()`);
     await until(()=>js('!!document.querySelector(".goal-create-form")'),'another Goal draft opened');
-    await until(()=>js('!document.querySelector(".goal-task-graph")'),'Goal editor unmounted');
+    await until(()=>js('!document.querySelector(".goal-task-graph")?.getClientRects().length'),'Goal graph hidden while another draft is open');
     await js(`(()=>{document.querySelector('[aria-label="关闭目标编辑"]').click();window.__codenodeUi.getState().updatePreferences({workbenchView:'conversation'});})()`);
-    assert.equal(await js('!!document.querySelector(".goal-task-graph")'),false,'the Goal graph component is unmounted');
+    assert.equal(await js('!!document.querySelector(".goal-task-graph")?.getClientRects().length'),false,'the Goal graph is hidden in conversation view');
     const view=()=>js(`JSON.stringify({session:window.__codenodeSession.getState().activeId,messages:window.__codenodeSession.getState().messages,draft:document.querySelector('.pp-input').value,model:document.querySelector('.model-connection-trigger')?.title,side:window.__codenodeUi.getState().sideOpen,tab:window.__codenodeUi.getState().sideTab})`);
     const stateBefore=await view();
     await js(`window.__codenodeUi.setState({theme:${JSON.stringify(theme==='light'?'dark':'light')}})`);await sleep(100);
@@ -179,19 +179,21 @@ app.whenReady().then(async()=>{try{
   await js(`window.__codenodeUi.getState().updatePreferences({workbenchView:'overview'})`);
   await until(()=>js(`!!document.querySelector('[data-goal-id="${unknown.value.id}"]')`),'unknown budget Goal listed');
   await js(`document.querySelector('.overview-refresh').click()`);
+  await until(()=>js("!!document.querySelector('.overview-attention summary')"),'attention disclosure available');
+  await js("document.querySelector('.overview-attention summary').click()");
   await until(()=>js('document.querySelector(".goal-overview").innerText.includes("Token 待核对")'),'overview reads the refreshed unknown-token state');
   await until(()=>js(`(()=>{const button=[...document.querySelectorAll('.overview-attention button')].find(b=>b.dataset.action==='retry-task'&&b.textContent.includes('Cancelled Task follow-up'));return !!button;})()`),'cancelled Task appears as a requeue follow-up');
   for(const theme of ['light','dark']){
     await js(`window.__codenodeUi.setState({theme:${JSON.stringify(theme)},sideOpen:true})`);
     await until(()=>js(`(()=>{const actions=[...document.querySelectorAll('.overview-attention button')].filter(b=>b.dataset.action?.startsWith('reconcile-')&&b.textContent.includes('Unknown provider token usage'));return ['reconcile-token-usage','reconcile-cost-usage'].every(action=>actions.some(b=>b.dataset.action===action&&b.dataset.owner==='user'));})()`),`overview budget follow-ups remain available in ${theme} theme`);
-    await until(()=>js(`document.querySelector('.overview-brief p')?.textContent.includes('核对预算')`),`overview brief explains budget follow-ups in ${theme} theme`);
+    await until(()=>js(`document.querySelector('.overview-attention[open]')?.innerText.includes('Token 待核对')`),`expanded follow-ups show budget reconciliation in ${theme} theme`);
     assert.deepEqual(await js(`[...document.querySelectorAll('.overview-attention button')].filter(b=>b.dataset.action?.startsWith('reconcile-')&&b.textContent.includes('Unknown provider token usage')).map(b=>b.dataset.action).sort()`),['reconcile-cost-usage','reconcile-token-usage'],`${theme} theme exposes the same reconciliation actions`);
     assert.deepEqual(await js(`[...document.querySelectorAll('.overview-attention button')].filter(b=>b.dataset.action?.startsWith('reconcile-')&&b.textContent.includes('Unknown provider token usage')).map(b=>b.dataset.priority)`),['0','0'],`${theme} theme ranks unknown capped budgets as urgent`);
   }
   await until(()=>js(`!!document.querySelector('.overview-attention-overflow button[data-action="open-full-attention"]')`),'overview exposes follow-ups beyond its compact first six');
   const overflowTarget=await js(`(()=>{const button=document.querySelector('.overview-attention-overflow button');return{goalId:button.dataset.goalId,title:button.dataset.goalTitle};})()`);
   await js(`document.querySelector('.overview-attention-overflow button').click()`);
-  await until(()=>js(`document.querySelector('.overview-goal-editor header h2')?.textContent===${JSON.stringify(overflowTarget.title)}`),'overflow item opens its owning Goal');
+  await until(()=>js(`document.querySelector('.overview-goal-name-form input')?.value===${JSON.stringify(overflowTarget.title)}`),'overflow item opens its owning Goal');
   await js(`document.querySelector('.goal-focus-queue summary').click()`);
   await until(()=>js(` [...document.querySelectorAll('.goal-focus-queue button')].some(button=>button.textContent.includes(${JSON.stringify(overflowTarget.title)}))`),'full editor queue contains the overflow item');
   await js(`document.querySelector('.overview-goal-editor [aria-label="关闭目标编辑"]').click()`);

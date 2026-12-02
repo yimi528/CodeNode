@@ -165,8 +165,8 @@ app.whenReady().then(async () => {
     for (let i=0; i<60 && !await js(`!!document.querySelector('.workflow-scope')`); i++) await new Promise(resolve=>setTimeout(resolve,30));
     assert.ok(await js(`document.querySelector('.workflow-scope') && [...document.querySelectorAll('.dock-runs button')].some(b=>b.textContent==='计算数据流')`));
     await click('.dock-close');
-    const visibleControls = `[...document.querySelectorAll('.canvas-actions button, .canvas-actions summary, .canvas-quick-actions button')].filter(el => el.checkVisibility()).length`;
-    assert.equal(await js(visibleControls), 10);
+    const visibleControls = `[...document.querySelectorAll('.canvas-actions button, .canvas-quick-actions button')].filter(el => el.checkVisibility()).length`;
+    assert.equal(await js(visibleControls), 13);
     const quickActionsCentered = `(() => {
       const canvas = document.querySelector('.canvas-wrap').getBoundingClientRect();
       const actions = document.querySelector('.canvas-quick-actions').getBoundingClientRect();
@@ -174,12 +174,6 @@ app.whenReady().then(async () => {
       return Math.abs(centerDifference) <= 1 && actions.height > 0 && Math.abs(canvas.bottom - actions.bottom - 10) <= 1;
     })()`;
     assert.ok(await js(quickActionsCentered), '画布底部快捷操作应沿画布居中');
-    const menuClick = async label => {
-      await click('.canvas-command-menu summary');
-      assert.ok(await js(`document.querySelector(${JSON.stringify(button(label))}).checkVisibility()`));
-      await click(button(label));
-    };
-    await click('.canvas-command-menu summary');
     const tip = '.canvas-tool-tip[role="tooltip"]';
     async function waitTip(fragment) {
       for (let i = 0; i < 40; i++) {
@@ -188,24 +182,24 @@ app.whenReady().then(async () => {
       }
       assert.fail('未显示工具提示：' + fragment);
     }
-    assert.ok(await js(`[...document.querySelectorAll('.canvas-actions button, .canvas-actions summary, .canvas-quick-actions button')].every(el => el.dataset.tipHeading && el.getAttribute('aria-description'))`));
-    const layoutPoint = await js(`(() => {const r=document.querySelector('.canvas-command-menu [data-action="arrange"]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
+    assert.ok(await js(`[...document.querySelectorAll('.canvas-actions button, .canvas-quick-actions button')].every(el => el.dataset.tipHeading && el.getAttribute('aria-description'))`));
+    const layoutPoint = await js(`(() => {const r=document.querySelector('.canvas-display-controls [data-action="arrange"]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
     await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', {type:'mouseMoved', ...layoutPoint});
     await waitTip('按依赖关系');
     if (screenshotDir) fs.writeFileSync(path.join(screenshotDir, 'canvas-tooltip.png'), (await win.webContents.capturePage()).toPNG());
     await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', {type:'mouseMoved', x:2, y:2});
     assert.equal(await js(`!!document.querySelector('${tip}')`), false);
-    await click('.canvas-command-menu summary');
     await js(`document.querySelector('.canvas-quick-actions [aria-label="添加节点"]').focus()`);
     await waitTip('打开节点菜单');
     assert.ok(await js(`document.querySelector('${tip}').getBoundingClientRect().bottom <= document.activeElement.getBoundingClientRect().top`));
     await js(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
     assert.equal(await js(`!!document.querySelector('${tip}')`), false);
     const edgeCount = await js(`window.__codenodeStore.getState().edges.length`);
-    await menuClick('显示连线');
+    await click(button('显示连线'));
+    assert.equal(await js(`document.querySelector('[data-action=links]').getAttribute('aria-pressed')`), 'false');
     assert.equal(await js(`document.querySelectorAll('.react-flow__edge').length`), 0);
     assert.equal(await js(`window.__codenodeStore.getState().edges.length`), edgeCount);
-    await menuClick('显示连线');
+    await click(button('显示连线'));
     assert.equal(await js(`document.querySelectorAll('.react-flow__edge').length`), edgeCount);
 
     await click(button('适应画布'));
@@ -215,8 +209,9 @@ app.whenReady().then(async () => {
     await click(button('放大画布'));
     assert.ok(parseInt(await js(zoomLabel), 10) > parseInt(zoom, 10));
     assert.equal(await js(zoomLabel), await js(`Math.round(window.__codenodeUi.getState().viewport.zoom * 100) + '%'`));
-    await menuClick('小地图');
+    await click(button('小地图'));
     assert.equal(await js(`document.querySelectorAll('.canvas-minimap .react-flow__minimap-node').length`), 4);
+    assert.equal(await js(`document.querySelector('[data-action=minimap]').getAttribute('aria-pressed')`), 'true');
 
     await click(button('拖动画布'));
     const pan = await js(`(() => {
@@ -232,7 +227,7 @@ app.whenReady().then(async () => {
     assert.deepEqual(await js(`window.__codenodeStore.getState().nodes.find(node => node.id==='work').position`), moved);
     await click(button('选择工具'));
     assert.equal(await js(`document.querySelector('[aria-label="选择工具"]').getAttribute('aria-pressed')`), 'true');
-    await menuClick('吸附网格');
+    await click(button('吸附网格'));
     assert.equal(await js(`document.querySelector('[aria-label="吸附网格"]').getAttribute('aria-pressed')`), 'true');
     await click(button('适应画布'));
 
@@ -327,27 +322,28 @@ app.whenReady().then(async () => {
     await click('.conversation-toggle');
     win.setSize(720, 700);
     await new Promise(resolve => setTimeout(resolve, 480));
-    assert.equal(await js(visibleControls), 10);
+    assert.equal(await js(visibleControls), 13);
     assert.ok(await js(quickActionsCentered), '窄窗口中，快捷操作仍应沿画布居中');
-    await click('.canvas-command-menu summary');
     const compact = await js(`(() => {
       const canvas = document.querySelector('.canvas-wrap').getBoundingClientRect();
-      const menu = document.querySelector('.canvas-command-menu .toolbar-menu');
-      const rect = menu.getBoundingClientRect();
-      return { fits: rect.width > 0 && rect.left >= canvas.left && rect.right <= canvas.right && rect.bottom <= canvas.bottom,
-        interactive: menu.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + 20)),
-        noScroll: menu.scrollHeight <= menu.clientHeight + 1,
-        icons: menu.querySelectorAll('button svg').length };
+      const strip = document.querySelector('.canvas-view-strip').getBoundingClientRect();
+      const buttons = [...document.querySelectorAll('.canvas-display-controls button')];
+      return {
+        anchored: Math.abs(canvas.right - strip.right - 12) <= 1 && Math.abs(canvas.top + 12 - strip.top) <= 1,
+        actions: buttons.map(button => button.dataset.action),
+        interactive: buttons.every(button => {
+          const rect = button.getBoundingClientRect();
+          return rect.left >= canvas.left && rect.right <= canvas.right && rect.bottom <= canvas.bottom &&
+            button.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+        }),
+      };
     })()`);
-    assert.deepEqual(compact, { fits: true, interactive: true, noScroll: true, icons: 4 });
+    assert.deepEqual(compact, { anchored: true, actions: ['arrange', 'links', 'snap', 'minimap'], interactive: true });
     assert.equal(await js(zoomLabel), await js(`[...document.querySelectorAll('.status-bar span')].find(span => span.textContent.startsWith('缩放 ')).textContent.slice(3)`));
     if (screenshotDir) {
       await new Promise(resolve => setTimeout(resolve, 120));
       fs.writeFileSync(path.join(screenshotDir, 'canvas-compact.png'), (await win.webContents.capturePage()).toPNG());
     }
-    await js(`document.querySelector('.canvas-command-menu button').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
-    assert.equal(await js(`document.querySelector('.canvas-command-menu').open`), false);
-    assert.equal(await js(`document.activeElement.matches('.canvas-command-menu summary')`), true);
     const layoutChecks = await js(`(() => {
       const store = window.__codenodeStore, graph = store.getState(), ui = window.__codenodeUi.getState();
       ui.updatePreferences({ visibleActions: ['layout', 'arrange'] });
@@ -356,19 +352,18 @@ app.whenReady().then(async () => {
       const edges = ['left','right'].map(id => ({id,source:'root',target:id}));
       const positions = () => store.getState().nodes.map(n => n.position);
       graph.load(fixture,edges);
-      document.querySelector('.canvas-command-menu summary').click();
-      document.querySelector('.canvas-command-menu [data-action=arrange]').click();
-      const fromMenu = positions();
+      document.querySelector('.canvas-display-controls [data-action=arrange]').click();
+      const fromToolbar = positions();
       const fromKeys = ['l','a'].map(key => {
         graph.load(fixture,edges);
         window.dispatchEvent(new KeyboardEvent('keydown',{key,metaKey:true,shiftKey:key==='a',bubbles:true,cancelable:true}));
         return positions();
       });
-      return { migrated, fromMenu, fromKeys };
+      return { migrated, fromToolbar, fromKeys };
     })()`);
     assert.deepEqual(layoutChecks.migrated, ['arrange']);
-    assert.notEqual(layoutChecks.fromMenu[1].y, layoutChecks.fromMenu[2].y);
-    for (const result of layoutChecks.fromKeys) assert.deepEqual(result, layoutChecks.fromMenu);
+    assert.notEqual(layoutChecks.fromToolbar[1].y, layoutChecks.fromToolbar[2].y);
+    for (const result of layoutChecks.fromKeys) assert.deepEqual(result, layoutChecks.fromToolbar);
     await js(`window.__codenodeStore.getState().clear()`);
     await new Promise(resolve => setTimeout(resolve, 120));
     assert.equal(await js(`!!document.querySelector('.canvas-welcome, .canvas-tutorial-hint')`), false);

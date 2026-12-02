@@ -119,7 +119,19 @@
   position: absolute;
   inset: 0;
   overflow: hidden;
-  background: radial-gradient(ellipse at center, #2c3b47, #1a242d 55%, #151c23);
+  background: var(--workbench-canvas);
+  --replay-sheet: var(--glass-sheet);
+  --replay-rim: var(--glass-border);
+  --replay-text: var(--glass-text);
+  --replay-muted: var(--glass-muted);
+  --replay-up: #a8e5d0;
+  --replay-plane: #34495a;
+  --replay-mark-edge: #8ca7ba;
+}
+.theme-light .workspace-stage-replay {
+  --replay-up: #16634f;
+  --replay-plane: #d7e4e2;
+  --replay-mark-edge: #667e87;
 }
 .workspace-stage-replay[hidden] { display: none; }
 

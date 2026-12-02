@@ -62,10 +62,10 @@ app.whenReady().then(async () => { try {
   await until("!document.querySelector('.global-settings')", '关闭设置');
 
 
-  await js("document.querySelector('.canvas-actions summary').click()");
-  await until("document.querySelector('.canvas-actions').open", '展开画布菜单');
-  await js("document.querySelector('.canvas-actions').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
-  assert.equal(await js("document.querySelector('.canvas-actions').open"), false);
+  await js("document.querySelector('.canvas-display-controls [data-action=minimap]').click()");
+  await until("!!document.querySelector('.canvas-minimap')", '右上角打开小地图');
+  await js("document.querySelector('.canvas-display-controls [data-action=minimap]').click()");
+  await until("!document.querySelector('.canvas-minimap')", '右上角关闭小地图');
   const zoom = await js('window.__codenodeUi.getState().viewport.zoom');
   await js("document.querySelector('[aria-label=\"放大画布\"]').click()");
   await until(`window.__codenodeUi.getState().viewport.zoom > ${zoom}`, '缩放生效');
@@ -109,6 +109,6 @@ app.whenReady().then(async () => { try {
   const trigger = await js("(()=>{const e=document.querySelector('.branch-panel-trigger');return {scroll:e.scrollWidth,width:e.clientWidth}})()");
   assert.ok(trigger.scroll <= trigger.width + 1, '方案入口文字不截断');
   assert.deepEqual(errors, []);
-  console.log('CANVAS NAVIGATION UI: PASS (project previews, workspace switch, canvas controls, menu dismissal, layout, console)');
+  console.log('CANVAS NAVIGATION UI: PASS (project previews, workspace switch, canvas controls, minimap, layout, console)');
   app.exit(0);
 } catch (error) { console.error(error); app.exit(1); } });

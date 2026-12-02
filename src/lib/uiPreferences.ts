@@ -5,7 +5,7 @@ export interface UiPreferences {
   advancedMode: boolean;
   vectorEditorEnabled: boolean;
   workbenchView: 'overview'|'conversation'|'canvas';
-  menuWidth: number; menuRowHeight: number; showShortcuts: boolean; showGroupLabels: boolean;
+  showShortcuts: boolean;
   hideDisabledActions: boolean; navigationOpen: boolean; conversationOpen: boolean; autoCollapseSidebars: boolean;
   visibleActions: string[];
   activityBarWidth: number;
@@ -21,7 +21,7 @@ export const DEFAULT_UI_PREFERENCES: UiPreferences = { ...defaultPreferences,wor
 export function normalizeUiPreferences(value: unknown): UiPreferences {
   const raw = value && typeof value === 'object' ? value as Partial<UiPreferences> : {};
   const next = { ...DEFAULT_UI_PREFERENCES };
-  for (const key of ['advancedMode','vectorEditorEnabled','showShortcuts','showGroupLabels','hideDisabledActions','navigationOpen','conversationOpen','autoCollapseSidebars','autoSaveEnabled','typewriterEnabled'] as const) {
+  for (const key of ['advancedMode','vectorEditorEnabled','showShortcuts','hideDisabledActions','navigationOpen','conversationOpen','autoCollapseSidebars','autoSaveEnabled','typewriterEnabled'] as const) {
     if (typeof raw[key] === 'boolean') next[key] = raw[key];
   }
   if (Number(raw.preferenceVersion || 0) < 5) {
@@ -31,8 +31,6 @@ export function normalizeUiPreferences(value: unknown): UiPreferences {
   const bound = (value: unknown, min: number, max: number, fallback: number) => typeof value === 'number' && Number.isFinite(value) ? Math.min(max,Math.max(min,Math.round(value))) : fallback;
   next.activityBarWidth = bound(raw.activityBarWidth,40,64,next.activityBarWidth);
   next.autoSaveDelayMs = bound(raw.autoSaveDelayMs,500,5000,next.autoSaveDelayMs);
-  next.menuWidth = bound(raw.menuWidth,200,360,next.menuWidth);
-  next.menuRowHeight = bound(raw.menuRowHeight,28,44,next.menuRowHeight);
   next.typewriterCharsPerSecond = bound(raw.typewriterCharsPerSecond,outputUi.charactersPerSecond.min,outputUi.charactersPerSecond.max,next.typewriterCharsPerSecond);
   next.workbenchView=raw.workbenchView === 'overview' ? 'overview' : 'conversation';
   next.visibleActions = Array.isArray(raw.visibleActions) ? [...new Set(raw.visibleActions.map(id => id === 'layout' ? 'arrange' : id).filter(id => typeof id === 'string' && CANVAS_ACTIONS.some(action => action.id === id)))] : [...next.visibleActions];
