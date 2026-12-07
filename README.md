@@ -2,24 +2,23 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-CodeNode is a desktop workbench for using a coding agent in a local repository. Ask a question in chat, lay out dependent tasks on the canvas, and open the run record to see which files the agent read, what it changed and which checks passed. Start with “Where does this app start?” or take a change across several files from investigation through verification.
+CodeNode is a desktop workbench where a coding agent can search your local repository, edit files and run tests. Follow a task on the canvas, then review the diff and test output before accepting the change.
 
 ![Code review workflow with three parallel checks between a shared start and report](docs/screenshots/code-review-workbench.png)
 
-*The review starts on the left, splits into implementation, test and edge-case checks, then rejoins at the report. Captured in CodeNode on November 28, 2026.*
+*The review starts on the left, splits into implementation, test and edge-case checks, then rejoins at the report. Captured in CodeNode on November 28, 2026.* [Open the example workflow](docs/examples/code-review.cnode)
 
 ## Why use CodeNode?
 
-| When you need to… | What the workbench gives you |
-| --- | --- |
-| Decide whether a fix is ready to merge | Expand the file diff in chat and inspect tool output. Give the goal a concrete acceptance condition, such as reopening a saved project after restarting, then check the test result. |
-| Keep track of a change spanning several files | Follow the plan on the canvas to see which steps are active and which depend on earlier work. The goal overview collects blockers and requests for review. |
-| Pick up after a dropped connection | Events, checkpoints and a side-effect ledger record what happened. Recovery checks previous results and surfaces uncertain writes for review before continuing. |
-| Verify an implementation independently | Delegate investigation, editing, testing and review to distinct roles. Artifact fingerprints help identify conclusions that need checking again when a file changes. |
+Suppose a user reports that a saved project will no longer open after a restart. A fix could touch both the save and load paths. You need to know where the investigation stands, which files changed and whether anyone actually tested reopening the project.
 
-## How to use CodeNode
+- **Follow progress.** The canvas shows which steps depend on others. The goal overview lists blockers and requests for review.
+- **Check the work.** Expand the diff and tool results in chat to inspect the exact edits and see which scenario the tests exercised.
+- **Resume interrupted work.** Open the workflow runs panel to inspect the recovery plan. Confirmed writes can be skipped, and operations with uncertain outcomes are listed for review.
 
-Install Node.js 22.12 or newer on a machine with a desktop environment. These commands start Vite and Electron.
+## Quickstart
+
+On a computer with a desktop environment, install Git and Node.js 22.12 or later. Run the commands below in a terminal with local port 5173 available. The development script starts Vite and then opens the Electron window.
 
 ```sh
 git clone https://github.com/yimi528/CodeNode.git
@@ -28,10 +27,28 @@ npm ci
 npm run dev
 ```
 
-1. **Open a project.** Select a source folder from the project sidebar, or open an existing `.cnode` project. To explore the example pictured above, open the [code review example](docs/examples/code-review.cnode).
-2. **Connect a model.** Open the model connection control beside the chat input. Choose a provider, supply its API key if needed, and enter the endpoint for a custom provider. Connect, select a model and save the connection. To use an external agent, install its CLI or adapter and select it at the top of the chat. For example, MiniMax Code needs the CLI command `mcode acp` even if you already use its desktop app. [Backend configuration](docs/backends.md)
-3. **Try a question you can verify.** In this repository, ask “Find the Fit Canvas button (适应画布). Which function runs when I click it? Give me the file path.” Open that file to check the answer. For an edit, add the scope and a testable acceptance condition.
-4. **Track a longer task.** Use `/plan` to generate a plan and follow its steps and dependencies on the canvas. For work you want to track across runs, open Project Goals, create a goal and enter its acceptance criteria. Review the changed files and test output, and respond to requests for approval in the workbench. [Canvas and goals](docs/canvas-and-goals.md)
+1. **Open the repository.** Click Open Folder in the project sidebar and select the `CodeNode` directory you just cloned.
+2. **Connect a model.** Open the model connection control beside the chat input. Choose a provider, enter its API key or a custom endpoint as needed, click Connect, select a model and save. To use an external coding agent, install its CLI or adapter first, then select it at the top of chat. [Backend configuration](docs/backends.md)
+3. **Give the agent a task.** Paste this prompt into chat.
+
+   > Find the Fit Canvas button (适应画布) in this repository. Which function runs when I click it, and what arguments does it receive? Give me the file path.
+
+4. **Check the answer.** Open [CanvasActions.tsx](src/components/CanvasActions.tsx) and find `label="适应画布"`. Its click handler calls `fitView({ padding: 0.2 })`. Compare the path and arguments with the agent’s answer to finish your first source check.
+
+For a fix that spans files, use `/plan <task description>` to break it into steps and follow their dependencies on the canvas. Review the diff and test output when the run finishes. To track work across runs, record the goal and acceptance criteria in Project Goals. [Canvas and goals](docs/canvas-and-goals.md)
+
+### Following a fix
+
+```mermaid
+flowchart TD
+    A[Describe the problem and expected behavior] --> B[Locate the relevant code]
+    B --> C[Edit and run relevant tests]
+    C --> D{Review diff and test output}
+    D -->|Needs more work| C
+    D -->|Meets expectations| E[Accept the change]
+```
+
+For the reopening bug, check that the recorded test actually saved and reopened a project.
 
 <details>
 <summary>See a plan in progress</summary>
@@ -57,6 +74,28 @@ The React renderer handles chat, the canvas and goal views. It sends requests ov
 Consider the Fit Canvas question. In `RUNNING`, the model requests a source search. The runner enters `WAITING_TOOL`, validates the arguments, executes the search and feeds the matches back into context. On the next turn the model can read the matching file and answer from its contents. An action requiring approval or more information enters `WAITING_USER` until the user responds. A final answer, an exhausted budget, a run error and cancellation each lead to a distinct terminal state.
 
 After an interruption, checkpoints and the side-effect ledger determine which steps can proceed and which outcomes need review. Continuing creates a new run and preserves the original record. [Agent loop](electron/agent.cjs) · [Run states and recovery](docs/run-recovery.md)
+
+### A source lookup, in sequence
+
+For the Quickstart question, the model can request several searches or file reads. Each result becomes context for its next decision.
+
+```mermaid
+sequenceDiagram
+    participant U as Chat UI
+    participant A as Built-in agent
+    participant M as Model
+    participant T as Repo tools
+    U->>A: Send question and project folder
+    loop Search or read source
+        A->>M: Send current context
+        M-->>A: Request tool call
+        A->>T: Search or read
+        T-->>A: Return matches or file content
+    end
+    A->>M: Send tool results
+    M-->>A: Identify file and function
+    A-->>U: Display answer
+```
 
 [View the request, tool approval and reply sequence](docs/run-recovery.md#built-in-agent-request-sequence)
 
