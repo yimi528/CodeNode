@@ -3,7 +3,8 @@ const http = require('http');
 const crypto = require('crypto');
 const path = require('path');
 // Each run owns its server and bearer capability. Neither is written into settings.
-async function createToolBridge(registry, context, emit) {
+/** @param {any} registry @param {any} context @param {Function} emit @param {string[] | null} [allowedNames] */
+async function createToolBridge(registry, context, emit, allowedNames = null) {
   const token = crypto.randomBytes(32).toString('hex');
   let active = true;
   const controller = new AbortController();
@@ -21,11 +22,15 @@ async function createToolBridge(registry, context, emit) {
       for await (const chunk of req) { data += chunk; if (Buffer.byteLength(data) > 1024 * 1024) { res.writeHead(413); res.end('{}'); return; } }
       const m = JSON.parse(data); let result;
       if (m.method === 'initialize') result = { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'codenode', version: require('../../package.json').version } };
-      else if (m.method === 'tools/list') result = { tools: registry.listTools().map(spec => ({ name: spec.name, description: spec.description || '', inputSchema: spec.inputSchema || { type: 'object' } })) };
+      else if (m.method === 'tools/list') result = { tools: registry.listTools().filter(spec => !allowedNames || allowedNames.includes(spec.name)).map(spec => ({ name: spec.name, description: spec.description || '', inputSchema: spec.inputSchema || { type: 'object' } })) };
       else if (m.method === 'tools/call') {
         if (!active || context.cancelled()) throw new Error('会话已取消');
         if (calls >= 8) throw new Error('MCP 并发调用超过上限');
         const name = m.params?.name;
+        if (allowedNames && !allowedNames.includes(name)) {
+          res.end(JSON.stringify({ jsonrpc: '2.0', id: m.id, error: { code: -32602, message: 'Unknown tool' } }));
+          return;
+        }
         const resolved = registry.resolveCall?.(name, m.params.arguments);
         const unknown = resolved ? resolved.error?.failure?.code === 'FATAL_FAILURE' : !registry.contains(name);
         if (unknown) { res.end(JSON.stringify({ jsonrpc: '2.0', id: m.id, error: { code: -32602, message: 'Unknown tool' } })); return; }

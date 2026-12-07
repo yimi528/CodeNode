@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import { ReactFlowProvider } from '@xyflow/react';
 import welcomeLogo from '../assets/branding/welcome-logo.png';
 import App from './App';
+import { ProjectListProvider } from './components/ProjectListProvider';
 import ErrorBoundary from './components/ErrorBoundary';
 import { useGraphStore } from './store/graphStore';
 import { useSessionStore } from './store/sessionStore';
@@ -41,7 +42,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     </div>
     <ErrorBoundary>
       <ReactFlowProvider>
-        <App />
+        <ProjectListProvider><App /></ProjectListProvider>
       </ReactFlowProvider>
     </ErrorBoundary>
   </React.StrictMode>

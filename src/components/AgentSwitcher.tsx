@@ -1,3 +1,4 @@
+import { currentConversation, currentChatSession } from '../lib/conversationThreads';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import backendConfig from '../../config/agent.backends.json';
@@ -13,10 +14,10 @@ import { agentLabel } from '../lib/agentLabel';
 
 type Backend = AgentBackendSettings['backend'];
 const labels = backendConfig.labels as Record<Backend, string>;
-export default function AgentSwitcher({ optionsRef }: { optionsRef?: (node: HTMLDivElement | null) => void } = {}) {
+export default function AgentSwitcher() {
   const root = useProjectStore(s => s.root);
-  const sessionId = useSessionStore(s => s.activeId);
-  const conversationId=useSessionStore(s=>s.memoryConversationId);
+  const sessionId = useSessionStore(currentChatSession);
+  const conversationId=useSessionStore(currentConversation);
   const streaming = useSessionStore(s => s.streaming);
   const sending = useSending();
   const switching = useBackendSwitchStore(s => s.switching);
@@ -55,7 +56,7 @@ export default function AgentSwitcher({ optionsRef }: { optionsRef?: (node: HTML
     if(!open)return;
     const dismiss=(event:Event)=>{
       if(event instanceof KeyboardEvent){if(event.key==='Escape'){setOpen(false);trigger.current?.focus();}return;}
-      const node=event.target as HTMLElement | null;if(!node?.closest('.branches-mask')&&!menu.current?.contains(node)&&!trigger.current?.contains(node))setOpen(false);
+      const node=event.target as HTMLElement | null;if(!menu.current?.contains(node)&&!trigger.current?.contains(node))setOpen(false);
     };
     document.addEventListener('pointerdown',dismiss);document.addEventListener('keydown',dismiss);
     return()=>{document.removeEventListener('pointerdown',dismiss);document.removeEventListener('keydown',dismiss);};
@@ -77,7 +78,17 @@ export default function AgentSwitcher({ optionsRef }: { optionsRef?: (node: HTML
     finally{useBackendSwitchStore.setState({switching:false});}
   };
   return <div className="agent-switcher">
-    <button ref={trigger} className="agent-switch-trigger" aria-label="选择 Agent" aria-haspopup="dialog" aria-expanded={open} disabled={busy||loading} title={busy?'任务运行或切换期间不能更换 Agent':'选择执行任务的 Agent'} onClick={()=>{setTarget(selected);setError('');setOpen(!open);}}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><rect x="4" y="7" width="16" height="13" rx="3"/><path d="M12 3v4M8 12v3M16 12v3M1 12v5M23 12v5"/></svg><span className="agent-switch-caption">Chat</span><span className="agent-switch-name">{agentLabel(selected)}</span><span aria-hidden="true">⌄</span></button>
+    <button ref={trigger} className="agent-switch-trigger" aria-label="选择 Agent" aria-haspopup="dialog" aria-expanded={open} disabled={busy||loading} title={busy?'任务运行或切换期间不能更换 Agent':'选择执行任务的 Agent'} onClick={()=>{setTarget(selected);setError('');setOpen(!open);}}>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M11 7l2-3" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+        <circle cx="13.5" cy="3.5" r="1.5" fill="currentColor" />
+        <rect x="2.75" y="7.25" width="18.5" height="13" rx="5" stroke="currentColor" strokeWidth="1.7" />
+        <path fill="currentColor" fillRule="evenodd" d="M9 10h6a3.75 3.75 0 0 1 0 7.5H9a3.75 3.75 0 0 1 0-7.5Zm0 2.25a.85.85 0 0 0-.85.85v1.3a.85.85 0 0 0 1.7 0v-1.3a.85.85 0 0 0-.85-.85Zm6 0a.85.85 0 0 0-.85.85v1.3a.85.85 0 0 0 1.7 0v-1.3a.85.85 0 0 0-.85-.85Z" />
+      </svg>
+      <span className="agent-switch-caption">Chat</span>
+      <span className="agent-switch-name">{agentLabel(selected)}</span>
+      <span aria-hidden="true">⌄</span>
+    </button>
     {error&&!open&&<span className="agent-switch-error" role="status">{error}</span>}
     {open&&createPortal(<div className={`glass-theme theme-${theme} agent-switch-layer`}><div ref={menu} className="agent-switch-menu" role="dialog" aria-label="切换 Agent" style={{...position,maxHeight:`min(${uiDefaults.agentMenuMaxHeight}px, calc(100vh - ${position.top+12}px))`}}>
 
@@ -87,14 +98,13 @@ export default function AgentSwitcher({ optionsRef }: { optionsRef?: (node: HTML
           const at=buttons.indexOf(document.activeElement as HTMLButtonElement),index=event.key==='Home'?0:event.key==='End'?buttons.length-1:(at+(event.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length;
           setTarget(buttons[index]?.dataset.backend as Backend);buttons[index]?.focus();
         }}>
-        {backendConfig.backends.map(name=>{const backend=name as Backend,unavailable=availability[backend]?.installed===false;return <button key={backend} data-backend={backend} role="radio" aria-checked={selected===backend} disabled={unavailable} title={availability[backend]?.reason} className={target===backend&&target!==selected?'is-selected':''} onClick={()=>setTarget(backend)}><span>{agentLabel(backend)}{unavailable&&<span className="agent-unavailable"> · 不可用</span>}</span><span aria-hidden="true">{selected===backend?'✓':''}</span></button>;})}
+        {backendConfig.backends.map(name=>{const backend=name as Backend,unavailable=availability[backend]?.installed===false;return <button key={backend} data-backend={backend} role="radio" aria-checked={selected===backend} disabled={unavailable} title={availability[backend]?.reason} className={target===backend&&target!==selected?'is-selected':''} onClick={()=>setTarget(backend)}><span>{agentLabel(backend)}{unavailable&&<span className="agent-unavailable"> · {availability[backend]?.reason || '未找到启动命令'}</span>}</span><span aria-hidden="true">{selected===backend?'✓':''}</span></button>;})}
       </div>
       {target!==selected&&<div className="agent-switch-confirm">
         <p>{!configured?'请先在高级设置中填写 ACP 命令和参数。':'保留当前对话和草稿，下条消息由新 Agent 接手。'}</p>
         {error&&<p role="status">{error}</p>}
         <button className="agent-switch-apply" disabled={target===selected||busy||!configured} onClick={()=>void apply()}>确认切换</button>
       </div>}
-      {optionsRef && <div ref={optionsRef} />}
     </div></div>,document.body)}
   </div>;
 }

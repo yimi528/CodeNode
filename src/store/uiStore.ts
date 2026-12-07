@@ -119,7 +119,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   openStageReplay: target => set(state => ({
     appPage: 'workbench',
     stageReplayOpen: true,
-    stageReplayTarget: target ?? state.stageReplayTarget,
+    stageReplayTarget: target ?? null,
     sideTab: state.sideTab === 'project' ? 'agent' : state.sideTab,
     addMenu: null,
   })),

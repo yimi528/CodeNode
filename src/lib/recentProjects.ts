@@ -34,7 +34,6 @@ export function recentPathKey(value?: string | null): string {
 }
 
 export function sameRecentProject(a: Pick<RecentProject, 'root' | 'file'>, b: Pick<RecentProject, 'root' | 'file'>): boolean {
-  if (a.file || b.file) return !!a.file && !!b.file && recentPathKey(a.file) === recentPathKey(b.file);
   return recentPathKey(a.root) === recentPathKey(b.root);
 }
 
@@ -53,6 +52,7 @@ export function readRecentProjects(): RecentProject[] {
             name: String(x.name || nameOf(x.file || x.root)),
             openedAt: Number(x.openedAt) || 0,
           }))
+          .filter((entry, i, all) => all.findIndex(other => sameRecentProject(entry, other)) === i)
           .slice(0, MAX);
       }
     }
@@ -102,6 +102,7 @@ export function rememberRecentProject(input: { root?: string | null; file?: stri
   };
   const list = [entry, ...readRecentProjects().filter((x) => !sameRecentProject(x, entry))];
   writeRecent({ list, entry });
+  window.dispatchEvent(new Event('codenode:recent-projects'));
   void window.codenode?.recentProjectsRemember?.(entry).catch(() => {});
 }
 
@@ -119,6 +120,7 @@ export async function loadRecentProjects(): Promise<RecentProject[]> {
     const merged: RecentProject[] = [];
     for (const entry of [...persisted, ...local].sort((a, b) => b.openedAt - a.openedAt)) if (!merged.some(item => sameRecentProject(item, entry))) merged.push(entry);
     writeRecent({ list: merged });
+    window.dispatchEvent(new Event('codenode:recent-projects'));
     return merged.slice(0, MAX);
   } catch { return local; }
 }
@@ -132,6 +134,7 @@ export function forgetRecentProject(target: { root?: string; file?: string }): R
   };
   const list = readRecentProjects().filter((x) => !sameRecentProject(x, key));
   writeRecent({ list });
+  window.dispatchEvent(new Event('codenode:recent-projects'));
   void window.codenode?.recentProjectsForget?.(target).catch(() => {});
   return list;
 }
@@ -140,6 +143,7 @@ export function clearRecentProjects(): void {
   if (typeof localStorage === 'undefined') return;
   try {
     localStorage.removeItem(KEY);
+    window.dispatchEvent(new Event('codenode:recent-projects'));
     void window.codenode?.recentProjectsClear?.().catch(() => {});
   } catch {
     /* ignore */

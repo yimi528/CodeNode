@@ -1,6 +1,13 @@
 import { fileToAttachment, inferredTextMime, MAX_TEXT_FILE_BYTES } from './imageAttach';
+import { canvasMediaKind } from './canvasMedia';
 
-export async function readMaterial(file: File) {
+export async function readMaterial(file: File, root: string | null) {
+  const kind = canvasMediaKind(file.name);
+  if (kind === 'video' || kind === 'audio') {
+    if (!root || !window.codenode) throw new Error('请先打开工程');
+    const filePath = await window.codenode.importCanvasMedia(root, file);
+    return { type: 'file', data: { label: file.name, filePath, content: '' } };
+  }
   if (file.type.startsWith('image/')) {
     const result = await fileToAttachment(file);
     if (!result.ok) throw new Error(result.error);

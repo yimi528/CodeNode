@@ -1,3 +1,4 @@
+import { currentConversation } from '../lib/conversationThreads';
 import {useEffect,useRef,useState} from 'react';
 import {useProjectStore} from '../store/projectStore';
 import {useSessionStore} from '../store/sessionStore';
@@ -10,7 +11,7 @@ export default function TrellisConnectPanel({root,onConfigure,configuring}:{root
   useEffect(()=>{let alive=true;const probe=()=>{setBusy(true);void window.codenode!.trellisCliInfo().then(value=>{if(alive){setInfo(value);if(!dirty.current)setDeveloper(value.settings.developer);setMessage('')}}).catch(error=>{if(alive)setMessage(String(error))}).finally(()=>{if(alive)setBusy(false)})};probe();window.addEventListener('codenode-trellis-cli-settings',probe);return()=>{alive=false;window.removeEventListener('codenode-trellis-cli-settings',probe)}},[root]);
   const act=async(operation:()=>Promise<void>)=>{setBusy(true);setMessage('');try{await operation()}catch(error){setMessage(error instanceof Error?error.message:String(error))}finally{setBusy(false)}};
   const prepare=()=>void act(async()=>{const result=await window.codenode!.trellisConnectPrepare(root,{developer});if(useProjectStore.getState().root!==root)return;if(!result.ok||!result.value)throw Error(result.error||'接入预览失败');setPlan(result.value);setPreview(null)});
-  const apply=()=>void act(async()=>{if(!plan)return;const result=await window.codenode!.trellisConnectApply(root,plan.id);if(!result.ok||!result.value)throw Error(result.error||'接入失败');if(useProjectStore.getState().root===root)await useTrellisStore.getState().refresh(root,useSessionStore.getState().memoryConversationId)});
+  const apply=()=>void act(async()=>{if(!plan)return;const result=await window.codenode!.trellisConnectApply(root,plan.id);if(!result.ok||!result.value)throw Error(result.error||'接入失败');if(useProjectStore.getState().root===root)await useTrellisStore.getState().refresh(root,currentConversation(useSessionStore.getState()))});
   const read=(source:string)=>void act(async()=>{if(!plan)return;const result=await window.codenode!.trellisConnectRead(root,plan.id,source);if(!result.ok||!result.value)throw Error(result.error||'预览读取失败');setPreview(result.value)});
   return <div className="task-connect">
     <p className="task-connect-status">{busy&&!info?'检测中…':info?.supported?'本机 Trellis 已就绪':'尚未连接本机工具'}</p>

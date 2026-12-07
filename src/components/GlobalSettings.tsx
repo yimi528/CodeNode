@@ -64,7 +64,8 @@ export default function GlobalSettings() {
             </button>)}
           </div>
         </div>
-        <label className="settings-row"><span>默认工作台</span><select aria-label="工作台页面" value={preferences.workbenchView} onChange={e=>updatePreferences({workbenchView:e.target.value as 'overview'|'conversation'})}><option value="overview">总览</option><option value="conversation">对话</option></select></label>
+        <div className="settings-row"><span>已归档聊天</span><button onClick={() => openSettings('archived')}>查看归档</button></div>
+        <label className="settings-row"><span>默认工作台</span><select aria-label="工作台页面" value={preferences.workbenchView} onChange={e=>updatePreferences({workbenchView:e.target.value as 'overview'|'conversation'})}><option value="overview">项目目标</option><option value="conversation">对话</option></select></label>
         </section>
         <section className="settings-group"><label className="settings-row"><span>自动保存</span><input aria-label="自动保存项目" type="checkbox" checked={preferences.autoSaveEnabled} onChange={e=>updatePreferences({autoSaveEnabled:e.target.checked})}/></label>
         <details className="settings-advanced"><summary>保存选项</summary><label className="settings-row"><span>保存延迟</span><input aria-label="自动保存延迟" type="range" min="500" max="5000" step="100" disabled={!preferences.autoSaveEnabled} value={preferences.autoSaveDelayMs} onChange={e=>updatePreferences({autoSaveDelayMs:Number(e.target.value)})}/><output>{(preferences.autoSaveDelayMs/1000).toFixed(1)}秒</output></label></details></section>

@@ -22,7 +22,6 @@ const same = (a, b) => {
     const normalized = normalizePath(value);
     return /^[a-z]:|^\\\\|^\/\//i.test(normalized) ? normalized.replace(/\\/g, '/').toLowerCase() : normalized;
   };
-  if (a.file || b.file) return !!a.file && !!b.file && key(a.file) === key(b.file);
   return key(a.root) === key(b.root);
 };
 function read(userDataDir) {
@@ -30,7 +29,7 @@ function read(userDataDir) {
   try {
     if (fs.statSync(file).size > MAX_BYTES) throw new Error('最近项目文件过大');
     const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
-    return (Array.isArray(parsed) ? parsed : []).map(normalizeEntry).filter(Boolean).slice(0, MAX);
+    return (Array.isArray(parsed) ? parsed : []).map(normalizeEntry).filter(Boolean).filter((entry, i, all) => all.findIndex(other => same(entry, other)) === i).slice(0, MAX);
   } catch (error) { if (error.code === 'ENOENT') return []; throw error; }
 }
 function write(userDataDir, list) {

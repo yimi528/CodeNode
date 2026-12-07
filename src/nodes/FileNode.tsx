@@ -1,13 +1,24 @@
 import { NodeIcon } from './NodeIcon';
 import { memo, type CSSProperties } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
+import { CanvasMedia } from './CanvasMedia';
+import { canvasMediaKind } from '../lib/canvasMedia';
 import type { FileData } from '../types';
 
 function FileNode({ data, selected }: NodeProps) {
   const d = data as unknown as FileData;
   const status = d.status || 'pending';
   const name = d.filePath ? d.filePath.split('/').pop() : d.label;
+  const kind = canvasMediaKind(d.filePath);
   const accent = d.accent || '#f97316';
+
+  if (kind && d.filePath) return (
+    <div className="wf-media-surface wf-media-file" aria-label={d.label || name}>
+      <Handle type="target" position={Position.Left} className="wf-handle" />
+      <CanvasMedia file={d.filePath} kind={kind} />
+      <Handle type="source" position={Position.Right} className="wf-handle" />
+    </div>
+  );
 
   return (
     <div className={`wf-node wf-file wf-node-file wf-status-${status} ${selected ? 'is-selected' : ''}`} style={{ borderColor: `${accent}b8`, '--wf-accent': accent } as CSSProperties}>

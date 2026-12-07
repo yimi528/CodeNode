@@ -67,18 +67,17 @@ app.whenReady().then(async () => {
       }) } };
     };
     await js(`void (window.__streamingSend=window.__codenodeChat.getState().send('请用文字说明本次结果，不调用工具'))`);
-    await wait(`window.__codenodeSession.getState().messages.at(-1)?.content.length>24 && document.querySelector('.cs-msg-agent:last-child .cs-msg-text')?.getAttribute('data-revealing')==='true'`, 'incremental arrival');
-    const read = () => js(`(()=>{const message=window.__codenodeSession.getState().messages.at(-1);const element=document.querySelector('.cs-msg-agent:last-child .cs-msg-text');return{raw:message.content,shown:element.textContent,status:message.status};})()`);
+    await wait(`window.__codenodeSession.getState().messages.at(-1)?.content.length>24 && document.querySelector('.cs-msg-agent-name + .cs-reply-phase')?.dataset.phase==='output'`, 'incremental arrival');
+    const read = () => js(`(()=>{const message=window.__codenodeSession.getState().messages.at(-1);const element=document.querySelector('.cs-msg-agent:last-child .cs-msg-text');return{raw:message.content,shown:element?.textContent ?? '',status:message.status};})()`);
     const first = await read();
-    assert.ok(first.shown.length > 0 && first.shown.length < first.raw.length);
-    assert.ok(reply.startsWith(first.shown));
+    assert.equal(first.shown, '');
     const stable = () => js(`JSON.stringify({id:window.__codenodeSession.getState().activeId,draft:document.querySelector('.pp-input').value,model:document.querySelector('.model-connection-trigger').title,side:window.__codenodeUi.getState().sideTab,navigation:window.__codenodeUi.getState().navigationOpen})`);
     const before = await stable();
     fs.mkdirSync(path.join(__dirname, "../../out"), { recursive: true });
     for (const theme of ['light', 'dark']) {
       await js(`window.__codenodeUi.setState({theme:${JSON.stringify(theme)}})`); await sleep(100);
       assert.equal(await stable(), before);
-      const live = await read(); assert.ok(reply.startsWith(live.shown)); assert.ok(live.raw.startsWith(first.raw));
+      const live = await read(); assert.equal(live.shown, ''); assert.ok(live.raw.startsWith(first.raw));
       fs.writeFileSync(path.join(__dirname, '../../out/streaming-' + theme + '.png'), (await win.webContents.capturePage()).toPNG());
     }
     await js('window.__streamingSend');
@@ -113,11 +112,11 @@ app.whenReady().then(async () => {
     assert.match(failed.raw, /> ⚠️ 本轮中断：测试中断/);
     assert.equal(await js(`document.querySelector('.cs-msg-agent:last-child .cs-msg-text blockquote')?.textContent.trim()`), '⚠️ 本轮中断：测试中断');
     const paragraphs = Array.from({length:120}, (_,index) => '逐字滚动第 ' + index + ' 行').join('\n');
-    await js(`window.__codenodeSession.getState().beginTurn();window.__codenodeSession.getState().streamDelta({kind:'content',text:${JSON.stringify(paragraphs)}})`);
+    await js(`window.__codenodeSession.getState().beginTurn();window.__codenodeSession.getState().finishTurn(${JSON.stringify(paragraphs)},'',[])`);
     await wait(`(()=>{const body=document.querySelector('.ap-body');return body.scrollHeight>body.clientHeight+100;})()`, 'typing scroll growth');
     await sleep(60);
     assert.ok(await js(`(()=>{const body=document.querySelector('.ap-body');return body.scrollHeight-body.scrollTop-body.clientHeight<10;})()`), 'Live typing follows the bottom');
-    await js(`(()=>{const body=document.querySelector('.ap-body');body.scrollTop=0;body.dispatchEvent(new Event('scroll'));window.__codenodeSession.getState().streamDelta({kind:'content',text:${JSON.stringify('追加内容\n'.repeat(20))}});})()`);
+    await js(`(()=>{const body=document.querySelector('.ap-body');body.scrollTop=0;body.dispatchEvent(new Event('scroll'));})()`);
     await sleep(100); assert.equal(await js(`document.querySelector('.ap-body').scrollTop`), 0, 'Reading earlier text is not pulled down by typing/new deltas');
     await js(`window.__codenodeSession.getState().stopTurn();window.__codenodeSession.getState().pushUser('新的提问');window.__codenodeSession.getState().beginTurn();window.__codenodeSession.getState().streamDelta({kind:'content',text:'新的回答'});window.__codenodeSession.getState().stopTurn()`); await sleep(100);
     assert.ok(await js(`(()=>{const body=document.querySelector('.ap-body');return body.scrollHeight-body.scrollTop-body.clientHeight<10;})()`), 'A new user turn resumes following');
@@ -144,7 +143,7 @@ app.whenReady().then(async () => {
     await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await sleep(80);
     const reduced = '减少动画偏好下立即显示'.repeat(30);
-    await js(`window.__codenodeSession.getState().beginTurn();window.__codenodeSession.getState().streamDelta({kind:'content',text:${JSON.stringify(reduced)}})`); await sleep(80);
+    await js(`window.__codenodeSession.getState().beginTurn();window.__codenodeSession.getState().finishTurn(${JSON.stringify(reduced)},'',[])`); await sleep(80);
     assert.equal((await read()).shown, reduced);
     win.webContents.debugger.detach();
     console.log('STREAMING UI: PASS (real delayed SSE/IPC, progressive text, exact final/Unicode, themes/state, reset/stop/failure, persisted display settings, history and reduced motion)');

@@ -128,13 +128,13 @@ export default function NodePanel() {
           {Object.entries(modes).map(([type, label]) => <option key={type} value={type}>{label}</option>)}
         </select>
       </label></div>}
-      {modes && !isStage && <div className="inspector-field"><label>导入文件或图片
-        <input type="file" accept={[...ALLOWED_IMAGE_MIME, TEXT_FILE_ACCEPT].join(',')} onChange={async event => {
+      {modes && !isStage && <div className="inspector-field"><label>导入文件、图片或音视频
+        <input type="file" accept={[...ALLOWED_IMAGE_MIME, TEXT_FILE_ACCEPT, 'video/*', 'audio/*'].join(',')} onChange={async event => {
           const file = event.target.files?.[0];
           event.target.value = '';
           if (!file) return;
           try {
-            const item = await readMaterial(file);
+            const item = await readMaterial(file, projectRoot);
             if ((useSessionStore.getState().activeId || 'canvas') === workflowId)
               useGraphStore.getState().changeNodeMode(node.id, item.type, item.data);
           } catch (error) { setToast(String(error)); }
@@ -304,23 +304,10 @@ export default function NodePanel() {
             </button>
           </div>
           <div className="inspector-field">
-            <label>宽 / 高（px）</label>
-            <div className="inspector-row">
-              <input
-                type="number"
-                min={120}
-                value={d.width || 320}
-                onFocus={beginEdit}
-                onChange={(e) => updateNodeData(node.id, { width: Number(e.target.value) })}
-              />
-              <input
-                type="number"
-                min={100}
-                value={d.height || 224}
-                onFocus={beginEdit}
-                onChange={(e) => updateNodeData(node.id, { height: Number(e.target.value) })}
-              />
-            </div>
+            <label>显示宽度（px）
+              <input type="number" min={120} value={d.width || 320} onFocus={beginEdit}
+                onChange={e => updateNodeData(node.id, { width: Number(e.target.value) })} />
+            </label>
           </div>
           <div className="inspector-field">
             <label>说明</label>

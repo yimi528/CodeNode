@@ -33,7 +33,7 @@ app.whenReady().then(async () => {
     await js(`window.__codenodeSession.getState().newCanvas()`);
     await js(`window.__codenodeSession.getState().pushUser('保留会话')`);
     await js(`window.__codenodeUi.getState().setSideOpen(true)`);
-    await js(`document.querySelector('[aria-label="切换到总览"]').click()`);
+    await js(`document.querySelector('[aria-label="切换到项目目标"]').click()`);
     await waitFor(() => js('!document.querySelector(".workspace-overview-layer").hidden'), 'Goal panel');
     const goal = await js(`window.codenode.goalCreate(${JSON.stringify(projectRoot)}, {title:'UI Goal',criteria:['验收通过']})`);
     assert.equal(goal.ok, true);

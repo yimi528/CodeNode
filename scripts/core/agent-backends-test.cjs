@@ -50,6 +50,13 @@ function waitFor(predicate, message, timeoutMs = 5000) {
   });
 }
 async function main() {
+  for (const [id, revision] of [['original-thread', null], ['edited-thread', 'replacement']]) {
+    runStore.startRun(root, id, {backend:'codex',planSessionId:'edit-case',historyRevision:revision});
+    runStore.appendEvent(root,id,'backend_session',{sessionId:id});
+  }
+  assert.equal(external.previousSession(root,'edit-case',{historyRevision:null}).session.sessionId,'original-thread');
+  assert.equal(external.previousSession(root,'edit-case',{historyRevision:'replacement'}).session.sessionId,'edited-thread');
+  assert.equal(external.previousSession(root,'edit-case',{historyRevision:'another-edit'}),null);
   const network = await launchEnvironment({ platform: 'win32', env: {}, readProxy: async () => ({ enabled: 1, server: '127.0.0.1:7890', bypass: '<local>;*.example.local' }) });
   assert.equal(network.env.HTTPS_PROXY, 'http://127.0.0.1:7890/');
   assert.equal(network.proxySource, 'windows-system');
@@ -97,6 +104,7 @@ async function main() {
   await preambleRpc.close();
   console.log('BACKEND TEST STAGE: proxy/settings');
   assert.equal(settings.read(root, userData).settings.backend, 'builtin');
+  assert.equal(settings.read(root, userData).settings.sandbox, 'workspace-write');
   settings.write(root, userData, 'machine', selected);
   const handlers=new Map();
   const ipcMain={handle:(name,handler)=>handlers.set(name,handler)},agentIpc=require('../../electron/ipc/agent.cjs');
@@ -157,7 +165,8 @@ async function main() {
   assert(events.some(e => e.kind === 'backend_approval' && e.phase === 'denied'));
   assert(!events.some(e => e.kind === 'command'), 'Protocol fields must not overwrite host event kind');
   assert(fixtureRpcOptions.some(options => options.policy?.externalAgent === true && options.policy.network === 'inherit'), 'External runtime policy was not passed to the ACP transport');
-  const isolationEvent = events.find(event => event.kind === 'backend_info' && event.info?.externalAgentIsolation);
+  assert(!events.some(event => event.kind === 'backend_info'), 'diagnostics stay outside the renderer');
+  const isolationEvent = runStore.readRun(root, 'first').find(event => event.type === 'backend_info' && event.info?.externalAgentIsolation);
   assert.equal(isolationEvent.info.externalAgentIsolation.filesystemIsolation, true);
   assert.equal(isolationEvent.info.externalAgentIsolation.osSandboxEnforcedByCodeNode, true);
   console.log('BACKEND TEST STAGE: cancelled run persisted');
@@ -226,8 +235,8 @@ async function main() {
     assert.equal(refused.ok, false);
   }
   assert.equal(prompts, 0);
-  const granted = await external.runExternal({ ...full, requestId:'full-authorized', confirm:async()=>false },
-    {createBackend:create, authorizeFullAccess:authorize});
+  const granted = await external.runExternal({ ...full, requestId:'full-authorized', confirm:async()=>assert.fail('A confirmed full run must not open another ACP prompt') },
+    {createBackend:create, authorizeFullAccess:authorize, interactiveAcpPermissions:false});
   assert.equal(granted.ok, true);
   assert.equal(prompts, 1);
   const isolation = runStore.readRun(root, 'full-authorized').find(event => event.type === 'backend_info' && event.info?.externalAgentIsolation)?.info.externalAgentIsolation;
@@ -241,6 +250,20 @@ async function main() {
     ...composerSession, requestId: 'composer-first', prompt: 'resume-edit',
   }, { createBackend: create });
   assert.equal(initialTurn.ok, true);
+  const requests = fs.readFileSync(path.join(root, '.codenode', 'fixture-rpc.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
+  assert(requests.some(m => m.method === 'session/set_mode' && m.params.modeId === 'workspace-write'));
+  const autoReview = await external.runExternal({...composerSession,requestId:'composer-auto-review',
+    approvalMode:'assist',prompt:'Check workspace',adapterSettingsOverride:{...selected,acp:{modeId:'workspace-write',configValues:{mode:'workspace-write'}}},
+    confirm:async()=>assert.fail('No ACP permission card in auto review mode'),
+  },{createBackend:create,interactiveAcpPermissions:false,authorizeFullAccess:()=>assert.fail('Must retain workspace access')});
+  assert.ok(autoReview.ok,autoReview.error);
+  assert.ok(runStore.readRun(root,'composer-auto-review').some(e=>e.type==='backend_approval'&&e.phase==='denied'),
+    'Unreviewed requests sent back to the host must still be denied');
+  const trace = fs.readFileSync(path.join(root,'.codenode','fixture-rpc.jsonl'),'utf8').trim().split('\n').map(s=>JSON.parse(s));
+  const loadIndex=trace.map(m=>m.method).lastIndexOf('session/load');
+  assert.ok(loadIndex>=0);
+  const presets=trace.slice(loadIndex).filter(m=>m.method==='session/set_mode'||m.method==='session/set_config_option');
+  assert.deepEqual(presets.map(m=>m.params.modeId||m.params.value),['agent']);
   const readOnlyTurn = await external.runExternal({
     ...composerSession, requestId: 'composer-readonly', prompt: 'resume-edit',
     adapterSettingsOverride: { ...selected, sandbox: 'read-only' },
@@ -249,6 +272,7 @@ async function main() {
   assert.equal(readOnlyTurn.ok, true, readOnlyTurn.error || readOnlyTurn.stopReason || readOnlyTurn.plan?.reason);
   assert.equal(external.sessionFromRun(root, 'composer-first').session.adapterSettings.sandbox, 'workspace-write');
   assert.equal(external.sessionFromRun(root, 'composer-readonly').session.adapterSettings.sandbox, 'read-only');
+  assert.equal(settings.readForSession(root, userData, 'composer-session').sessionSettings.sandbox, 'workspace-write');
   assert.equal(fs.readFileSync(path.join(root, 'math.cjs'), 'utf8'), existingMath);
   const before = capture(root); fs.writeFileSync(path.join(root, 'new.txt'), 'new'); fs.unlinkSync(path.join(root, 'math.cjs'));
   const files = compare(before, capture(root)).files;

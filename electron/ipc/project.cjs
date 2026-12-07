@@ -15,6 +15,7 @@ const fsp = require('fs').promises;
 const path = require('path');
 
 const cnode = require('../cnode.cjs');
+const { workspaceCanvas, readBinding } = require('../workspaceCanvas.cjs');
 const toolkit = require('../tools/toolkit.cjs');
 const ragIndex = require('../rag/index.cjs');
 const runStore = require('../runStore.cjs');
@@ -238,6 +239,10 @@ function register(ctx) {
     });
     if (canceled || !filePath) return { ok: false };
     try {
+      const root = path.dirname(filePath);
+      const template = !!payload?.manifest?.template;
+      const bound = template ? readBinding(root) : workspaceCanvas(root, filePath, path.basename(filePath));
+      if (bound && (template ? bound === filePath : bound !== filePath)) throw Error('当前工作区已绑定画布：' + bound);
       require('../atomicFile.cjs').atomicWriteFile(filePath, cnode.encodeCnode(payload));
       return { ok: true, filePath };
     } catch (e) {
@@ -275,11 +280,21 @@ function register(ctx) {
 
   ipcMain.handle('project:choose', async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog(/** @type {any} */ (getFocusedWindow()), {
-      title: '选择项目目录',
-      properties: ['openDirectory'],
+      title: '打开工作区文件夹',
+      properties: ['openDirectory', 'createDirectory'],
     });
     if (canceled || !filePaths[0]) return { ok: false };
     return { ok: true, root: filePaths[0] };
+  });
+
+  ipcMain.handle('project:create-draft', async () => {
+    const drafts = path.join(userDataDir(), 'canvas-drafts');
+    await fsp.mkdir(drafts, { recursive: true });
+    const root = await fsp.mkdtemp(path.join(drafts, 'canvas-'));
+    const filePath = path.join(root, '未命名画布.cnode');
+    await fsp.writeFile(filePath, cnode.encodeCnode({ graph: { revision: 1, nodes: [], edges: [] } }));
+    workspaceCanvas(root, filePath);
+    return { root, filePath };
   });
 
   ipcMain.handle('project:create', async (_event, currentFile) => {
@@ -304,7 +319,10 @@ function register(ctx) {
       const root = path.dirname(filePath);
       // An existing Windows drive root can reject mkdir even with recursive: true.
       if (!fs.existsSync(root)) fs.mkdirSync(root, { recursive: true });
-      fs.writeFileSync(filePath, buf);
+      const bound = readBinding(root);
+      if (bound) return { ok: false, error: '该工作区已绑定画布，请打开工作区：' + bound };
+      fs.writeFileSync(filePath, buf, { flag: 'wx' });
+      workspaceCanvas(root, filePath);
       return { ok: true, filePath, root };
     } catch (e) {
       return { ok: false, error: String((e && e.message) || e) };
@@ -460,6 +478,16 @@ function register(ctx) {
     return runProjectCommand(root || '.', command, timeoutSeconds);
   });
 
+  const architecture = require('../architectureService.cjs');
+  ipcMain.handle('project:architecture-bind', (_event, root, key, target) => {
+    try { return architecture.bind(root, userDataDir(), key, target); }
+    catch (error) { return { ok: false, error: String(error.message) }; }
+  });
+  ipcMain.handle('project:architecture', async (_event, root, indexId, sourceDigest) => {
+    try { return await architecture.inspect(root, userDataDir(), indexId, sourceDigest); }
+    catch (error) { return { ok: false, error: error.code === 'ENOENT' ? '找不到该版本的快照或源码' : String(error.message) }; }
+  });
+
   ipcMain.handle('project:workflow-state', (_event, root, workflowId, request) => {
     return require('../workflowState.cjs').dispatch(root, workflowId, request);
   });
@@ -471,6 +499,7 @@ function register(ctx) {
     }
     const graph = request && request.graph;
     const host = {
+      captureArchitecture: async () => (await architecture.scan(root, userDataDir(), true)).indexId || null,
       ownerAlive: () => !event.sender.isDestroyed() && (!event.senderFrame || !event.senderFrame.isDestroyed()),
       confirm: async (info) => {
         if (!host.ownerAlive()) return false;
@@ -605,11 +634,14 @@ function register(ctx) {
   ipcMain.handle('project:save', async (_event, target, payload) => {
     try {
       if (!target) return { ok: false, error: '未指定保存位置' };
-      const isFile = String(target).toLowerCase().endsWith('.cnode');
+      const isFile = String(target).toLowerCase().endsWith('.cnode') && !fs.statSync(target, { throwIfNoEntry:false })?.isDirectory();
       const filePath = isFile ? path.resolve(target) : path.join(path.resolve(target), 'workflow.cnode');
-      if (!fs.existsSync(path.dirname(filePath))) fs.mkdirSync(path.dirname(filePath), { recursive: true });
-      fs.writeFileSync(filePath, cnode.encodeCnode(payload));
-      return { ok: true, filePath };
+      const root = path.dirname(filePath);
+      if (!fs.existsSync(root)) fs.mkdirSync(root, { recursive: true });
+      const bound = workspaceCanvas(root, isFile ? filePath : undefined, path.basename(filePath));
+      if (isFile && bound && bound !== filePath) throw Error('当前工作区已绑定画布：' + bound);
+      require('../atomicFile.cjs').atomicWriteFile(bound, cnode.encodeCnode(payload));
+      return { ok: true, filePath: bound };
     } catch (e) {
       return { ok: false, error: String((e && e.message) || e) };
     }
@@ -617,8 +649,11 @@ function register(ctx) {
 
   ipcMain.handle('project:load', async (_event, target) => {
     try {
-      const isFile = String(target).toLowerCase().endsWith('.cnode');
-      const filePath = isFile ? path.resolve(target) : path.join(path.resolve(target), 'workflow.cnode');
+      let filePath = path.resolve(target);
+      if (fs.statSync(filePath).isDirectory()) {
+        filePath = readBinding(filePath) || workspaceCanvas(filePath,
+          recentProjects.read(userDataDir()).find(entry => entry?.root === filePath)?.file);
+      }
       const data = fs.readFileSync(filePath);
       const dec = cnode.decodeCnode(data);
       if (!dec.ok) return { ok: false, error: dec.error };
@@ -634,8 +669,8 @@ function register(ctx) {
           warnings: dec.warnings,
         },
       };
-    } catch {
-      return { ok: false, error: '未找到 .cnode 工程文件' };
+    } catch (error) {
+      return { ok: false, error: String(error.message || error) };
     }
   });
 }

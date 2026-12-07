@@ -1,29 +1,20 @@
+import { wheelView } from '../../lib/stageCamera';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { sceneAtStage, type StageRecord } from '../../lib/stageScene';
 import { drawStageScene, initialStageView, stageProjection } from '../../lib/stageSceneRenderer';
 import { useUiStore } from '../../store/uiStore';
+import { CanvasIconButton } from '../CanvasIcons';
+import OrientationGlobe from '../OrientationGlobe';
 import './StageScene.css';
 
 function StageOrientation({ view, onReset }: { view: typeof initialStageView; onReset: () => void }) {
   const project = stageProjection(view);
-  const points = [[-13, -8], [13, -8], [13, 8], [-13, 8]].map(([x, z]) => {
-    const p = project([x, 0, z]);
-    return p.x + ',' + p.y;
-  }).join(' ');
-  const up = project([0, 21, 0]).y;
   const pitch = Math.round(view.elevation * 180 / Math.PI);
   const direction = Math.abs(pitch) <= 2 ? '平视地面' : pitch > 0 ? '俯视地面' : '仰视地面';
   return <aside className="stage-orientation" aria-label="场景方向" onDoubleClick={event => event.stopPropagation()}>
-    <svg viewBox="-31 -32 68 64" width="68" height="64" aria-hidden="true">
-      <path d={`M0 0 V${-up}`} stroke="var(--replay-muted)" strokeDasharray="2 2" fill="none"/>
-      <polygon points={points} fill="var(--replay-plane)" stroke="var(--replay-mark-edge)" strokeWidth="1"/>
-      <path d={`M0 0 V${up} m-3 4 3 -4 3 4`} stroke="var(--replay-up)" fill="none" strokeWidth="1.8"/>
-      <circle cy={-up} r="2" fill="var(--replay-muted)"/>
-      <text x="7" y={Math.min(up + 3, -10)} fill="var(--replay-up)">上</text>
-      <text x="7" y={Math.max(-up + 4, 18)} fill="var(--replay-muted)">下</text>
-    </svg>
+    <OrientationGlobe project={project}/>
     <div><span className="stage-view-direction">{direction}</span>
-      <button type="button" onClick={onReset} title="复位视角（Home）">复位视角</button>
+      <CanvasIconButton icon="fit" label="复位视角" onClick={onReset} />
     </div>
   </aside>;
 }
@@ -65,15 +56,11 @@ export default function StageScene({ open, selectedId, timeline, onStep }: {
     canvas.focus({ preventScroll: true });
     const wheel = (event: WheelEvent) => {
       event.preventDefault();
-      const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16
-        : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? canvas.clientHeight : 1;
-      // Chromium sends trackpad pinch as a Ctrl-modified wheel event.
-      const rate = event.ctrlKey ? .01 : .002;
-      zoomBy(Math.exp(-event.deltaY * unit * rate));
+      setView(current => wheelView(current,event,canvas.clientHeight,-.85));
     };
     canvas.addEventListener('wheel', wheel, { passive: false });
     return () => canvas.removeEventListener('wheel', wheel);
-  }, [open, zoomBy]);
+  }, [open]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -134,7 +121,7 @@ export default function StageScene({ open, selectedId, timeline, onStep }: {
   if (!open) return null;
   return <><canvas ref={canvasRef} className="stage-scene-canvas" role="img" tabIndex={0}
     aria-label={components.map(item => item.label).join('、') || '暂无已记录的组件'}
-    aria-description="拖动或使用方向键旋转。滚轮、触控板捏合或加减键缩放，0 恢复原始大小，Home 复位视角。网格为地面，Y 轴正方向向上。Page Up 和 Page Down 切换阶段，按 Escape 或双击返回。"
+    aria-description="双指滑动、拖动或使用方向键旋转。触控板捏合或加减键缩放，0 恢复原始大小，Home 复位视角。网格为地面，Y 轴正方向向上。Page Up 和 Page Down 切换阶段，按 Escape 或双击返回。"
     onKeyDown={event => {
       const step = Math.PI / 18;
       switch (event.key) {

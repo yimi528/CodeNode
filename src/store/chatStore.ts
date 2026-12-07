@@ -1,3 +1,4 @@
+import { belongsTo, mainThread, getThread, cardText } from '../lib/conversationThreads';
 import {useBackendSwitchStore} from './backendSwitchStore';
 import { create } from 'zustand';
 import { useProjectStore } from './projectStore';
@@ -9,7 +10,7 @@ import { useUsageStore, type UsageSnapshot } from './usageStore';
 import { createInflightRegistry } from '../lib/inflight';
 import { describeFailure } from '../lib/reportError';
 import type { ResumePlanLike } from '../lib/resumePlan';
-import type { AgentAttachment, ToolRecord } from '../types';
+import type { AgentAttachment, SessionMsg, ToolRecord } from '../types';
 import { addPlanToCanvas } from '../lib/planCanvas';
 
 /**
@@ -79,7 +80,7 @@ interface ChatState {
   inflight: ReturnType<typeof createInflightRegistry<AbortController>>;
   send: (
     prompt: string,
-    options?: { acceptance?: import('../lib/taskAcceptance').TaskAcceptanceContract; composerOverrides?: import('../types').ComposerOverrides; resumeRunId?: string; resumeForce?: boolean; attachments?: AgentAttachment[]; projectRoot?: string; goalId?: string; taskId?: string; requestId?: string; autoAdvanceClaimId?: string }
+    options?: { replaceMessage?: SessionMsg; nodeId?: string; acceptance?: import('../lib/taskAcceptance').TaskAcceptanceContract; composerOverrides?: import('../types').ComposerOverrides; resumeRunId?: string; resumeForce?: boolean; attachments?: AgentAttachment[]; projectRoot?: string; goalId?: string; taskId?: string; requestId?: string; autoAdvanceClaimId?: string }
   ) => Promise<{ reply: string; reasoning: string; tools: ToolRecord[] }>;
   /** 停止请求：不传 id 时停「最近一个已受理」的请求；传 id 精确停那一条 */
   stop: (requestId?: string) => void;
@@ -109,7 +110,7 @@ function normalizeUsage(u: unknown): UsageSnapshot | null {
 }
 
 /** 从文档生成画布节点摘要（作为 Agent 读取上下文，写入系统提示） */
-function summarizeDoc(doc: { nodes?: unknown[] } | null | undefined): string {
+function summarizeDoc(doc: { nodes?: unknown[]; edges?: {source: string; target: string; label?: unknown}[] } | null | undefined, nodeId?: string): string {
   const nodes = (doc && doc.nodes) || [];
   const items = (nodes as { id?: string; type?: string; data?: Record<string, unknown> }[]).map((n) => {
     const d = n.data || {};
@@ -122,7 +123,8 @@ function summarizeDoc(doc: { nodes?: unknown[] } | null | undefined): string {
       prompt: d.prompt || '',
     };
   });
-  return JSON.stringify(items);
+  const edges = doc?.edges?.map(({source, target, label}) => ({ source, target, label }));
+  return items.length || edges?.length ? JSON.stringify({ nodes: items, edges, selectedNodeId: nodeId }) : '[]';
 }
 
 export const useChatStore = create<ChatState>((set, get) => ({
@@ -199,7 +201,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
 
     // Planning commands use the read-only planner. They do not start a normal Agent Run.
-    if (/^\/(plan|goal)(?:\s|$)/i.test(text)) {
+    if (!options?.replaceMessage && /^\/(plan|goal)(?:\s|$)/i.test(text)) {
       const match=text.match(/^\/(plan|goal)(?:\s+([\s\S]*))?$/i);
       const command=match?.[1]?.toLowerCase(),objective=(match?.[2]||'').trim();
       const root=useProjectStore.getState().root;
@@ -237,12 +239,38 @@ export const useChatStore = create<ChatState>((set, get) => ({
       userText = text.replace(/^\/compact\b/i, '').trim() || '（/compact：压缩上下文）';
     }
 
+    const selectedId = useGraphStore.getState().selectedId;
+    const nodeId = options?.nodeId;
+    if (nodeId && !options?.goalId && !options?.resumeRunId && selectedId !== nodeId) {
+      useUiStore.getState().setToast('请先选择画布中的节点');
+      return empty;
+    }
     const ss = useSessionStore.getState();
     // 指令前已有的对话（作为历史传给 Agent）
     // 被上下文压缩折叠掉的消息**不再发送**（它们的内容已经进了摘要卡）；压缩卡本身按 user 轮
     // 回传 —— 与主进程压缩后的历史形状（[system, ...人的轮次, 摘要]）逐字对齐，避免「刚压完又超线」。
-    const prior = ss.messages
-      .filter((m) => !m.compacted)
+    const threadId = ss.threadId;
+    const inThread = (m: SessionMsg) => belongsTo(m, threadId, nodeId);
+    const target = options?.replaceMessage;
+    let retained = ss.messages;
+    let historyRevision = ss.messages.slice().reverse().find(m => inThread(m) && m.historyRevision)?.historyRevision;
+    if (target) {
+      const cut = ss.messages.indexOf(target);
+      if (cut < 0 || target.role !== 'user' || !inThread(target) || ss.streaming) {
+        useUiStore.getState().setToast('对话已变化，请重新打开要编辑的消息');
+        return empty;
+      }
+      retained = ss.messages.filter((m, i) => i < cut || !inThread(m));
+      // A later summary may have hidden earlier turns. Restore the retained
+      // context after its last surviving summary, including that summary.
+      let lastSummary = -1;
+      retained.forEach((m,i) => { if (inThread(m) && m.compaction) lastSummary = i; });
+      retained = retained.map((m,i) => inThread(m) && i >= lastSummary && m.compacted
+        ? { ...m, compacted: false } : m);
+      historyRevision = crypto.randomUUID();
+    }
+    const prior = retained
+      .filter((m) => inThread(m) && !m.compacted)
       .map((m) => ({ role: m.role === 'system' ? 'user' : m.role, content: m.content }));
     // 当前画布内容：作为 Agent 的「读取上下文」，保证它能读到已有节点
     const ctx = useGraphStore.getState().getDocument();
@@ -250,8 +278,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (!ss.current()) {
       ss.startOnCurrent(userText);
     }
-    const planSessionId = useSessionStore.getState().activeId;
-    const memoryConversationId = useSessionStore.getState().memoryConversationId;
+    const canvasId = useSessionStore.getState().activeId;
+    const separateThread = !nodeId && threadId !== mainThread;
+    const planSessionId = separateThread ? threadId : canvasId;
+    const handoff = !nodeId && cardText(getThread(ss, threadId)?.card);
+    const memoryConversationId = separateThread ? threadId : useSessionStore.getState().memoryConversationId;
     const memoryTaskEpoch = useSessionStore.getState().memoryTaskEpoch;
     const selectedGoal = useGoalControlStore.getState();
     const goalBinding = !options?.resumeRunId && options?.goalId && options?.taskId
@@ -260,8 +291,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
         ? { goalId: selectedGoal.selectedGoalId, taskId: selectedGoal.selectedTaskId }
         : {};
     useSessionStore.getState().beginPlanRun(planSessionId);
-    ss.pushUser(userText, attachments);
-    ss.beginTurn();
+    if (target) {
+      useSessionStore.setState({ messages: [...retained, {
+        role:'user', content:userText, threadId, nodeId, historyRevision,
+        ...(target.pinned ? {pinned:true} : {}), ...(attachments.length ? {attachments} : {}),
+      }], contextUsed:null });
+    } else ss.pushUser(userText, attachments, nodeId);
+    ss.beginTurn(nodeId);
 
     const requestId = options?.requestId || 'req-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
     const controller = new AbortController();
@@ -273,7 +309,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       useSessionStore.getState().stopTurn();
       return empty;
     }
-    requestOwners.set(requestId, { sessionId: planSessionId, root: requestRoot, projectFile: useProjectStore.getState().projectFile });
+    requestOwners.set(requestId, { sessionId: canvasId, root: requestRoot, projectFile: useProjectStore.getState().projectFile });
     lastRequestId = requestId;
     const startedAt = Date.now();
     useSessionStore.getState().updateMessage(useSessionStore.getState().messages.length - 1, { run: { id: requestId, startedAt, state: 'RUNNING' } });
@@ -293,13 +329,14 @@ export const useChatStore = create<ChatState>((set, get) => ({
         ...(options?.composerOverrides ? { composerOverrides: options.composerOverrides } : {}),
         acceptance: options?.acceptance,
         ...goalBinding,
-        prompt: userText,
+        prompt: handoff ? '【当前对话的交接卡，作为背景资料】\n' + handoff + '\n\n【本轮请求】\n' + userText : userText,
         attachments: attachments.length ? attachments : undefined,
         // /compact：让主进程无视阈值立刻压一次（见上面对命令的解析）
         forceCompact: forceCompact || undefined,
         history: prior,
-        canvasSummary: summarizeDoc(ctx),
-        nodeId: null,
+        historyRevision,
+        canvasSummary: summarizeDoc(ctx, nodeId),
+        nodeId: nodeId || null,
         requestId,
         autoAdvanceClaimId: options?.autoAdvanceClaimId,
         sessionId: planSessionId || undefined,
@@ -352,9 +389,6 @@ export const useChatStore = create<ChatState>((set, get) => ({
         return empty;
       }
 
-      // Agent 改图完成：画布是独立系统。
-      // 若 Agent 只是对当前画布做修改（保留了画布中已有节点）→ 就地应用到当前画布，不新开画布；
-      // 否则（当前画布为空 / Agent 输出了与现有画布完全无关的全新内容）→ 新开一个画布承载新内容。
       if (res.document) {
         const doc = res.document as {
           root?: { nodes?: { id?: string; type?: string }[]; edges?: { source?: string; target?: string }[] };
@@ -376,20 +410,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
               n.type !== 'group-input' &&
               n.type !== 'group-output'
           );
-          const kept = cleanNodes.filter((n) => n.id != null && currentIds.has(n.id));
-          const isModification = current.nodes.length > 0 && kept.length > 0;
           const keepIds = new Set(cleanNodes.map((n) => n.id));
           const cleanEdges = rawEdges.filter((e) => keepIds.has(e.source || '') && keepIds.has(e.target || ''));
           const clean = { root: { nodes: cleanNodes, edges: cleanEdges } };
-          if (isModification) {
-            // 就地修改当前画布：画布内容 = Agent 在当前画布基础上的完整结果
-            useSessionStore.getState().applyAgentDoc(clean as never);
-          } else {
-            // 全新内容：标记当前画布完成并新开一个画布承载输出
-            useSessionStore.getState().syncActiveGraph();
-            useSessionStore.getState().beginWorkSession(userText);
-            useSessionStore.getState().applyAgentDoc(clean as never);
-          }
+          useSessionStore.getState().applyAgentDoc(clean as never);
         }
       }
 

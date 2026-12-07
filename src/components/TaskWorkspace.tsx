@@ -1,3 +1,4 @@
+import { currentConversation } from '../lib/conversationThreads';
 import { useState, type CSSProperties } from 'react';
 import { useProjectStore } from '../store/projectStore';
 import { useSessionStore } from '../store/sessionStore';
@@ -19,7 +20,7 @@ export default function TaskWorkspace({ hidden }: { hidden: boolean }) {
 }
 
 function ProjectTasks({ root, hidden }: { root: string; hidden: boolean }) {
-  const conversation = useSessionStore(s => s.memoryConversationId);
+  const conversation = useSessionStore(currentConversation);
   const streaming = useSessionStore(s => s.streaming);
   const { root: storeRoot, project: rawProject, context: rawContext, viewed, loading, busy, error, refresh, view, bind } = useTrellisStore();
   const project = storeRoot === root ? rawProject : null;

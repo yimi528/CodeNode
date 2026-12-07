@@ -82,6 +82,7 @@
   border: solid currentColor; border-width: 0 1px 1px 0;
   transform: translateY(-1px) rotate(45deg);
 }
+.composer-project .composer-chevron { transform: translateY(1px) rotate(225deg); }
 .composer-project > summary > span:nth-child(2), .composer-menu button > span:first-child {
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
@@ -327,3 +328,11 @@
 .model-box-picker .composer-menu { min-width: 0; }
 .composer-model-box .mm-provider-head .mm-close { margin-left: auto; }
 .model-switch-foot { justify-content: flex-end; }
+
+.cs-inline-edit { width:100%; box-sizing:border-box; padding:9px; border:1px solid var(--glass-border); border-radius:10px; background:var(--glass-sheet); }
+.cs-inline-edit textarea { display:block; width:100%; box-sizing:border-box; min-height:3.6em; max-height:32vh; field-sizing:content; resize:vertical; border:0; outline:0; background:transparent; color:var(--glass-text); font:inherit; line-height:1.5; }
+.cs-inline-edit:focus-within { border-color:var(--glass-muted); }
+.cs-inline-edit > div { display:flex; justify-content:flex-end; gap:6px; margin-top:6px; }
+.cs-inline-edit button { border:0; border-radius:6px; padding:4px 9px; background:transparent; color:var(--glass-text); font:inherit; cursor:pointer; }
+.cs-inline-edit button[type=submit] { background:var(--glass-text); color:var(--glass-sheet); }
+.cs-inline-edit button:disabled { opacity:.45; cursor:default; }

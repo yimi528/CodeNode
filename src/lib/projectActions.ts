@@ -4,7 +4,7 @@ import { useUiStore } from '../store/uiStore';
 import { useSessionStore } from '../store/sessionStore';
 import { useCheckpointStore, type Checkpoint } from '../store/checkpointStore';
 import { useProjectSaveStore } from '../store/projectSaveStore';
-import { loadRecentProjects, recentPathKey, rememberRecentProject, sameRecentProject } from './recentProjects';
+import { loadRecentProjects, rememberRecentProject, sameRecentProject } from './recentProjects';
 import type { Graph, SessionCanvas, SessionDoc, SessionMsg } from '../types';
 
 const LAST_ROOT_KEY = 'codenode.lastProjectRoot';
@@ -59,7 +59,9 @@ function buildPayload() {
   return {
     graph: active ? liveGraph : { nodes: [], edges: [] },
     canvases: {
-      sessions,
+      sessions, threads: ss.threads, threadId: ss.threadId,
+      ...(ss.pendingThread ? { pendingThread: ss.pendingThread } : {}),
+      ...(ss.legacySessions.length ? { legacySessions: ss.legacySessions } : {}),
       messages: ss.messages,
       memoryConversationId: ss.memoryConversationId,
       memoryTaskEpoch: ss.memoryTaskEpoch,
@@ -88,7 +90,11 @@ function applyLoaded(
   data?: {
     graph?: { nodes?: unknown[]; edges?: unknown[] };
     canvases?: {
+      threads?: import('./conversationThreads').ConversationThread[];
+      pendingThread?: import('./conversationThreads').ConversationThread;
+      threadId?: string;
       sessions?: unknown[];
+      legacySessions?: unknown[];
       messages?: unknown[];
       memoryConversationId?: string;
       memoryTaskEpoch?: number;
@@ -97,7 +103,6 @@ function applyLoaded(
     manifest?: { documentId?: string; createdAt?: string; name?: string };
     checkpoints?: unknown[];
   },
-  sessionId?: string,
 ): void {
   useProjectStore.getState().setDoc(data?.manifest || {});
   useCheckpointStore.getState().setProjectRoot(_root, (data?.checkpoints || []) as Checkpoint[]);
@@ -128,8 +133,21 @@ function applyLoaded(
         root: { nodes: (sd.root?.nodes as never[]) || [], edges: (sd.root?.edges as never[]) || [] } as Graph,
       } as SessionDoc,
     }));
-    const selected = sessionId ? list.find(session => session.id === sessionId) : undefined;
-    ss.restoreSessions(list, selected ? [] : messages || [], sessionId, selected?.memoryConversationId || memoryConversationId, memoryTaskEpoch);
+    // Older files contain one snapshot per turn. graph.json is the saved project canvas.
+    const matching = [...list].reverse().find(canvas => !canvas.archived &&
+      JSON.stringify(canvas.doc.root.nodes) === JSON.stringify(data?.graph?.nodes) &&
+      JSON.stringify(canvas.doc.root.edges) === JSON.stringify(data?.graph?.edges));
+    const selected = matching || list.find(canvas => !canvas.archived && canvas.status === 'active') || list[0];
+    const canonical = { ...selected, archived: false };
+    if (!matching && data?.graph?.nodes && data.graph.edges) {
+      canonical.doc = { root: data.graph as Graph };
+      canonical.nodeCount = canonical.doc.root.nodes.length;
+    }
+    ss.restoreSessions([canonical], messages, canonical.id, memoryConversationId, memoryTaskEpoch);
+    useSessionStore.setState({ contextUsed: null, legacySessions: [
+      ...(data?.canvases?.legacySessions || []),
+      ...sessData.filter((_, index) => list[index] !== selected || (!matching && list.length > 1)),
+    ] });
   } else {
     // 旧版单画布：把加载到的图作为首个会话（忽略其中的组节点与组图）
     const doc: SessionDoc = {
@@ -141,32 +159,15 @@ function applyLoaded(
         edges: ((data?.graph?.edges as never[]) || []) as never[],
       },
     };
-    useSessionStore.setState({ sessions: {}, order: [], activeId: null, streaming: false, progress: null });
-    const projectFile = useProjectStore.getState().projectFile;
-    const initialConversation = useSessionStore.getState().memoryConversationId;
-    void fetchSoul(_root).then(({ raw, greeting }) => {
-      const current = useProjectStore.getState();
-      if (current.root !== _root || current.projectFile !== projectFile) return;
-      const ss2 = useSessionStore.getState();
-      if (ss2.order.length || ss2.memoryConversationId !== initialConversation) return;
-      ss2.restoreSessions(
-        [
-          {
-            id: 'canvas-' + Math.random().toString(36).slice(2, 8),
-            label: '画布1',
-            prompt: raw,
-            status: 'completed',
-            createdAt: Date.now(),
-            nodeCount: doc.root.nodes.length,
-            doc,
-          } as SessionCanvas,
-        ],
-        greeting ? [{ role: 'assistant', content: greeting, status: 'done' } as SessionMsg] : [],
-        undefined,
-        memoryConversationId,
-        memoryTaskEpoch
-      );
-    });
+    ss.initProject();
+    const canvas = useSessionStore.getState().current()!;
+    ss.restoreSessions([{ ...canvas, doc, nodeCount: doc.root.nodes.length }], messages, canvas.id, memoryConversationId, memoryTaskEpoch);
+  }
+  const saved = data?.canvases;
+  if (Array.isArray(saved?.threads) && saved.threads.length) {
+    const threads = saved.threads.filter(t => t && typeof t.id === 'string' && typeof t.title === 'string');
+    const pendingThread = saved.pendingThread && typeof saved.pendingThread.id === 'string' && !threads.some(t => t.id === saved.pendingThread!.id) ? saved.pendingThread : null;
+    if (threads.length) useSessionStore.setState({ threads, pendingThread, threadId: pendingThread && saved.threadId === pendingThread.id ? pendingThread.id : threads.find(t => t.id === saved.threadId)?.id || threads[0].id });
   }
 }
 
@@ -217,13 +218,12 @@ async function canLeaveProject(confirmedDraft?: ConfirmedDraft): Promise<boolean
 
 type LoadedProject = Parameters<typeof applyLoaded>[1];
 
-async function enterProject(root: string, file: string | null, data?: LoadedProject, sessionId?: string, confirmedDraft?: ConfirmedDraft): Promise<boolean> {
+async function enterProject(root: string, file: string | null, data?: LoadedProject, confirmedDraft?: ConfirmedDraft): Promise<boolean> {
   const api = window.codenode;
   if (!api) return false;
 
   const current = useProjectStore.getState();
   if (sameRecentProject({ root, file: file || undefined }, { root: current.root || '', file: current.projectFile || undefined })) {
-    if (sessionId) useSessionStore.getState().switchSession(sessionId);
     return true;
   }
 
@@ -233,7 +233,7 @@ async function enterProject(root: string, file: string | null, data?: LoadedProj
 
   void useProjectStore.getState().loadRoot(root, file, buildTree(listing.files));
   if (data) {
-    applyLoaded(root, data, sessionId);
+    applyLoaded(root, data);
   } else {
     useProjectStore.getState().setDoc({});
     useCheckpointStore.getState().setProjectRoot(root, []);
@@ -248,19 +248,13 @@ async function enterProject(root: string, file: string | null, data?: LoadedProj
   return true;
 }
 
-export function newProject(): Promise<boolean> {
+export function startCanvasDraft(): Promise<boolean> {
   return runProjectSwitch(async () => {
     const api = window.codenode;
-    const draft = useProjectStore.getState();
     if (!api || !await canLeaveProject()) return false;
-    const result = await api.createProject(useProjectStore.getState().projectFile || undefined);
-    if (!result.ok || !result.filePath) {
-      if (result.error) throw Error('新建工程失败：' + result.error);
-      return false;
-    }
-    if (!await enterProject(result.root || dirOf(result.filePath), result.filePath, undefined, undefined, draft.dirty ? draft : undefined)) return false;
-    useUiStore.getState().setToast('已新建项目：' + nameOf(result.filePath));
-    return true;
+    const unsaved = !useProjectStore.getState().root ? buildPayload() : undefined;
+    const draft = await api.createDraftProject();
+    return enterProject(draft.root, draft.filePath, unsaved);
   });
 }
 
@@ -272,27 +266,10 @@ export function openProject(): Promise<boolean> {
     if (!selected.ok || !selected.root) return false;
     const root = selected.root;
     const loaded = await api.loadProject(root);
+    if (!loaded.ok) throw Error('打开工作区失败：' + (loaded.error || root));
     if (!await enterProject(root, loaded.filePath || null, loaded.data)) return false;
     const warn = loaded.data?.warnings?.length ? '（' + loaded.data.warnings.join('；') + '）' : '';
-    useUiStore.getState().setToast(loaded.filePath ? '已打开项目：' + nameOf(loaded.filePath) + warn : '已打开项目目录：' + root);
-    return true;
-  });
-}
-
-export function openProjectFile(): Promise<boolean> {
-  return runProjectSwitch(async () => {
-    const api = window.codenode;
-    if (!api) return false;
-    const result = await api.openGraph();
-    if (result.error) {
-      const message = '打开工程文件失败：' + result.error;
-      useProjectStore.setState({ error: message });
-      throw Error(message);
-    }
-    if (!result.ok || !result.filePath) return false;
-    if (!await enterProject(dirOf(result.filePath), result.filePath, result.data)) return false;
-    const warn = result.data?.warnings?.length ? '（' + result.data.warnings.join('；') + '）' : '';
-    useUiStore.getState().setToast('已打开工程文件：' + result.filePath + warn);
+    useUiStore.getState().setToast('已打开工作区：' + root + warn);
     return true;
   });
 }
@@ -320,7 +297,7 @@ export function persistProjectSnapshot(snapshot:ProjectSnapshot,automatic=false)
       if(current()) {
         if(snapshot.file!==result.filePath)useProjectStore.getState().setProjectFile(result.filePath);
         try {localStorage.setItem(LAST_FILE_KEY,result.filePath);localStorage.setItem(LAST_ROOT_KEY,dirOf(result.filePath));rememberRecentProject({root:dirOf(result.filePath),file:result.filePath});}catch{}
-        if(!snapshot.target) await useProjectStore.getState().loadRoot(dirOf(result.filePath));
+        if(!snapshot.target) await useProjectStore.getState().loadRoot(dirOf(result.filePath),result.filePath);
         const latest=captureProjectSnapshot();
         store.setState({key:latest.key,savedFingerprint:snapshot.fingerprint,status:latest.fingerprint===snapshot.fingerprint?'saved':'dirty',error:''});
         if(!automatic)useUiStore.getState().setToast('项目已保存');
@@ -361,23 +338,17 @@ export function restoreLastProject(): Promise<void> {
 }
 
 /**
- * 打开一条「最近打开」记录：优先加载 .cnode 文件，只有目录时按目录打开。
+ * 打开一条「最近打开」记录：按目录解析其持久绑定。
  */
-export function openRecentProject(entry: { root: string; file?: string; name?: string }, sessionId?: string): Promise<boolean> {
+export function openRecentProject(entry: { root: string; file?: string; name?: string }): Promise<boolean> {
   return runProjectSwitch(async () => {
     const api = window.codenode;
-    const target = entry.file || entry.root;
+    const target = entry.root;
     if (!api || !target) return false;
     const loaded = await api.loadProject(target);
-    if (entry.file && (!loaded.ok || !loaded.data || recentPathKey(loaded.filePath) !== recentPathKey(entry.file))) {
-      throw Error('无法打开工程：' + (loaded.error || entry.file));
-    }
-    const sessions = loaded.data?.canvases?.sessions as SessionPayload[] | undefined;
-    if (sessionId && (!Array.isArray(sessions) || !sessions.some(session => session?.id === sessionId && !session.archived))) {
-      throw Error('找不到这条对话，请重新展开项目。');
-    }
+    if (!loaded.ok) throw Error('打开工作区失败：' + (loaded.error || target));
     const file = loaded.filePath || null;
-    if (!await enterProject(entry.file ? dirOf(entry.file) : entry.root, file, loaded.data, sessionId)) return false;
+    if (!await enterProject(entry.root, file, loaded.data)) return false;
     useUiStore.getState().setToast(file ? '已打开最近工程：' + nameOf(file) : '已打开最近工程目录：' + entry.root);
     return true;
   });

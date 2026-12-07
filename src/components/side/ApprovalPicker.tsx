@@ -9,10 +9,10 @@ const modes = [
   ['custom', '自定义', 'properties'],
 ] as const;
 
-export default function ApprovalPicker({ mode, disabled, builtin, policyLocked, protocolApprovals, onChange }: {
+export default function ApprovalPicker({ mode, disabled, backend, policyLocked, protocolApprovals, onChange }: {
   mode: ApprovalMode;
   disabled: boolean;
-  builtin: boolean;
+  backend: string;
   policyLocked: boolean;
   protocolApprovals: boolean;
   onChange: (mode: ApprovalMode) => void;
@@ -21,10 +21,11 @@ export default function ApprovalPicker({ mode, disabled, builtin, policyLocked, 
   const host = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const selected = modes.find(([id]) => id === mode) || modes[3];
+  const builtin = backend === 'builtin';
   const fullUnavailable = builtin || policyLocked;
   const descriptions: Record<ApprovalMode, string> = {
     request: builtin ? '项目写入、联网工具和高风险操作先询问。' : 'Agent 请求操作授权时询问。',
-    assist: builtin ? '自动批准常规编辑，高风险操作询问。' : '常规项目文本写入自动批准，其他授权请求询问。',
+    assist: builtin ? '自动批准常规编辑，高风险操作询问。' : backend === 'codex' ? 'Codex 根据你的指令和操作风险自动审核，保留工作区写入范围。' : '自动批准常规项目文本写入。',
     full: builtin ? '内置工具限定项目范围。' : policyLocked ? '项目要求文件系统隔离。' : '本次运行允许外部 Agent 访问本机文件和网络。',
     custom: '使用当前项目和 Agent 的权限配置。',
   };

@@ -90,7 +90,7 @@ const TABS: { id: DockTab; label: string }[] = [
   { id: 'diff', label: 'Diff' },
   { id: 'terminal', label: '终端' },
   { id: 'runs', label: '工作流运行' },
-  { id: 'checkpoints', label: '检查点' },
+  { id: 'checkpoints', label: '画布快照' },
 ];
 
 function lineDiff(before: string, after: string) {
@@ -460,7 +460,7 @@ function RunsPanel() {
     const assertCurrent = () => { if (!stillCurrent()) throw new Error('项目或工作流执行合同已变化，请重新检查后运行'); };
     workflowRunning.current = true;
     setRunning(true);
-    createCheckpoint('运行前自动检查点');
+    createCheckpoint('运行前画布快照');
     try {
       let result = await api.workflowState(root, workflowId, { action: 'read', graph });
       if (!result.ok || !result.state) throw new Error(result.error || '读取工作流恢复记录失败');
@@ -507,7 +507,7 @@ function RunsPanel() {
         if (failed) break;
       }
       setResumeAvailable(state.hasHistory && !state.complete);
-      if (stillCurrent()) { runFlow(); createCheckpoint('运行后检查点'); void saveProject(); }
+      if (stillCurrent()) { runFlow(); createCheckpoint('运行后画布快照'); void saveProject(); }
     } catch (error) { reportError('工作流已停止', error, report); }
     finally {
       workflowRunning.current = false;
@@ -684,7 +684,7 @@ function CheckpointsPanel() {
   const create = useCheckpointStore((s) => s.create);
   const restore = useCheckpointStore((s) => s.restore);
   const remove = useCheckpointStore((s) => s.remove);
-  return <div className="dock-checkpoints"><div className="dock-run-toolbar"><div><strong>可恢复检查点</strong><span className="dock-file-meta">自动保留最近 30 个，浏览器重启后仍可恢复</span></div><button className="dock-primary" onClick={() => create('手动检查点')}>立即创建</button></div>{items.length === 0 ? <div className="dock-empty">还没有检查点。运行工作流前后会自动创建。</div> : <div className="dock-checkpoint-list">{items.map((item) => <div className="dock-checkpoint" key={item.id}><div><strong>{item.label}</strong><span>{new Date(item.createdAt).toLocaleString()} · {item.doc.root.nodes.length} 节点</span></div><div><button onClick={() => { if (restore(item.id)) useUiStore.getState().setToast('已恢复检查点：' + item.label); }}>恢复</button><button className="dock-danger" onClick={() => remove(item.id)}>删除</button></div></div>)}</div>}</div>;
+  return <div className="dock-checkpoints"><div className="dock-run-toolbar"><div><strong>画布快照</strong><span className="dock-file-meta">自动保留最近 30 个，浏览器重启后仍可恢复</span></div><button className="dock-primary" onClick={() => create('手动画布快照')}>立即创建</button></div>{items.length === 0 ? <div className="dock-empty">还没有画布快照。运行工作流前后会自动创建。</div> : <div className="dock-checkpoint-list">{items.map((item) => <div className="dock-checkpoint" key={item.id}><div><strong>{item.label}</strong><span>{new Date(item.createdAt).toLocaleString()} · {item.doc.root.nodes.length} 节点</span></div><div><button onClick={() => { if (restore(item.id)) useUiStore.getState().setToast('已恢复画布快照：' + item.label); }}>恢复画布</button><button className="dock-danger" onClick={() => remove(item.id)}>删除</button></div></div>)}</div>}</div>;
 }
 
 export { default as ExtensionsPanel } from './ExtensionsPanel';

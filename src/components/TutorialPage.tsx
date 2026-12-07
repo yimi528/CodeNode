@@ -7,11 +7,11 @@ import './TutorialPage.css';
 
 const quickStart: TutorialTopic[] = ['create', 'edit', 'connect'];
 const instructions: Record<Exclude<TutorialTopic, 'shortcuts'>, { text: string; tip: string; keys?: string }> = {
-  create: { text: '点击画布底部的「＋」，选择「新建任务」，填写任务指令。', keys: 'Shift + A', tip: '在「插件」页启用矢量编辑器后，也可以从「＋」中选择「画草图」，直接开始自由绘制。画布节点会居中放置并自动取景。' },
+  create: { text: '点击画布底部的「＋」，选择「任务」，填写任务指令。', keys: 'Shift + A', tip: '在「插件」页启用矢量编辑器后，也可以从「＋」中选择「草图」，直接开始自由绘制。画布节点会居中放置并自动取景。' },
   edit: { text: '在高级模式下选中任务节点，点击节点旁的「⋯」并选择「节点属性」打开属性面板，修改名称并填写任务内容。', tip: '先写清楚目标，再说明输入和完成条件。点击节点标题后，Delete 删除整个节点；Ctrl / ⌘ + Z 可以撤销。' },
   connect: { text: '在高级模式下按住前一个节点右侧的输出端口，拖到后一个节点左侧的输入端口。', tip: '最小工作流可以是单个任务，也可以把资料连接到任务。填写好任务指令后，点画布上的「运行…」查看执行范围。' },
-  canvas: { text: '按住空格拖动或使用鼠标中键平移；滚轮缩放。拖动空白处可以框选节点。', keys: 'Z / Home', tip: 'Z 或 Home 显示全部节点。点击画布右上角的「自动整理」图标，节点会按依赖分层，分支并排显示。' },
-  drawing: { text: '在「插件」页启用矢量编辑器，开启高级模式并选择「画草图」，点击节点内部，再选择工具绘制图形。', keys: 'V / P / R / T', tip: '点击内部图形后，Delete 删除图形；点击外部节点标题后，Delete 删除整个节点。内部撤销只影响图形，外部撤销影响节点。' },
+  canvas: { text: '触控板双指滑动可平移画布，捏合可缩放。鼠标滚轮也可平移，点击画布上的加减按钮可缩放。按住空格拖动或用鼠标中键拖动也可平移。拖动空白处可以框选节点。', keys: 'Z / Home', tip: 'Z 或 Home 显示全部节点。点击画布右上角的「自动整理」图标，节点会按依赖分层，分支并排显示。' },
+  drawing: { text: '在「插件」页启用矢量编辑器，开启高级模式并选择「草图」，点击节点内部，再选择工具绘制图形。', keys: 'V / P / R / T', tip: '点击内部图形后，Delete 删除图形；点击外部节点标题后，Delete 删除整个节点。内部撤销只影响图形，外部撤销影响节点。' },
 };
 
 function ShortcutReference({ query, mac }: { query: string; mac: boolean }) {

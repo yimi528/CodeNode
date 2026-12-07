@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { app, dialog, ipcMain } = require('electron');
+const { app, dialog, ipcMain, Menu } = require('electron');
 const cnode = require("../../electron/cnode.cjs");
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'codenode-project-ui-'));
@@ -17,7 +17,7 @@ app.on('browser-window-created', (_event, window) => { win = window; });
 const originalSaveDialog = dialog.showSaveDialog;
 const originalOpenDialog = dialog.showOpenDialog;
 dialog.showSaveDialog = async () => ({ canceled: false, filePath: projectFile });
-dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [invalidFile] });
+dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [root] });
 if (process.env.CODENODE_MODELS_UI_TEST === '1') {
   require(process.env.CODENODE_UI_TEST_PACKAGE
     ? path.join(path.resolve(process.env.CODENODE_UI_TEST_PACKAGE), 'resources', 'app.asar', 'electron', 'providerModels.cjs')
@@ -49,22 +49,26 @@ app.whenReady().then(async () => {
     await waitFor(async () => win && await win.webContents.executeJavaScript('!!document.querySelector(".canvas-wrap") && !!document.querySelector(".pp-input") && window.__codenodeUi.getState().booted').catch(() => false), '启动工作台首页');
     win.hide();
     assert.equal(await win.webContents.executeJavaScript('window.__codenodeProject.getState().root'), null);
-    assert.ok(await win.webContents.executeJavaScript('!!document.querySelector(".project-navigation") && document.querySelector(\'.workbench-view-switch [aria-current="page"]\')?.textContent === "画布" && !document.querySelector(".conversation-right").hidden'));
+    assert.ok(await win.webContents.executeJavaScript('!!document.querySelector(".project-navigation") && document.querySelector(\'.workbench-view-switch [aria-current="page"]\')?.ariaLabel === "切换到画布" && !document.querySelector(".conversation-right").hidden'));
     const modelFixtures = require("../../electron/modelStore.cjs").seedModels({apiKey:'synthetic-ui-key'});
     fs.mkdirSync(app.getPath('userData'),{recursive:true});
     fs.writeFileSync(path.join(app.getPath('userData'),'models.json'),JSON.stringify({models:modelFixtures,activeId:modelFixtures[0].id}));
+    fs.writeFileSync(projectFile, cnode.encodeCnode({graph:{nodes:[],edges:[]}}));
     const alternateRoot = path.join(root, 'alternate-project');
     fs.mkdirSync(alternateRoot, {recursive:true});
     const alternateFile = path.join(alternateRoot, 'alternate.cnode');
     fs.writeFileSync(alternateFile, cnode.encodeCnode({graph:{nodes:[],edges:[]},canvases:{sessions:[{id:'alternate-session',label:'另一项目聊天',status:'active',createdAt:Date.now(),nodeCount:0,root:{nodes:[],edges:[]}}],messages:[]}}));
     await win.webContents.executeJavaScript('localStorage.setItem("codenode.recentProjects", '+JSON.stringify(JSON.stringify([{root:alternateRoot,file:alternateFile,name:'alternate-project',openedAt:Date.now()}]))+')');
-    await win.webContents.executeJavaScript('[...document.querySelectorAll(".project-actions button")].find(button=>button.textContent==="新建项目").click()');
+    await win.webContents.executeJavaScript('document.querySelector(".workspace-open-folder").click()');
     await waitFor(async () => await win.webContents.executeJavaScript('!!document.querySelector(".app") && !!window.__codenodeProject.getState().root'), '新建后进入工作台');
     assert.equal(fs.existsSync(projectFile), true);
     assert.equal(cnode.decodeCnode(fs.readFileSync(projectFile)).ok, true);
     const opened = await win.webContents.executeJavaScript('({root:window.__codenodeProject.getState().root,file:window.__codenodeProject.getState().projectFile})');
     assert.equal(opened.root, root);
     assert.equal(opened.file, projectFile);
+    await waitFor(() => win.webContents.executeJavaScript("!!document.querySelector('.workspace-stage-replay:not([hidden])')"), '导入后进入项目总览');
+    await win.webContents.executeJavaScript("document.querySelector('button[aria-label=切换到画布]').click()");
+
 
     await waitFor(async () => await win.webContents.executeJavaScript('!!document.querySelector(".pp-input") || !!document.querySelector(".crash")'), 'Agent 侧栏');
     win.webContents.on('console-message', event => { if (event.level === 'error') console.log('RENDER ERROR', event.message); });
@@ -177,23 +181,11 @@ app.whenReady().then(async () => {
       await js(`document.querySelector('[aria-label="切换到画布"]').click()`);
       await waitFor(async () => await js(`document.querySelector('.workspace-agent') !== null`), '从编辑器返回对话');
       assert.deepEqual(await state(), before);
-      await waitFor(async () => await js(`!!(${group(sibling)})`), '同目录两个工程分别显示');
-      assert.ok(await js(`!!(${group(projectFile)})`));
-      await js(`(${group(sibling)}).querySelector('.project-group-name').click()`);
-      const siblingSession = `(${group(sibling)})?.querySelector('.project-session-row button[title="同目录第二条对话"]')`;
-      await waitFor(async () => await js(`!!(${siblingSession})`), '展开其他工程按需读取会话');
+      assert.ok(await js(`!!(${group(projectFile)}) && !(${group(sibling)})`), '同目录只显示绑定画布');
+      const alternate = `(${group(alternateFile)}).querySelector('.project-group-name')`;
+      await js(`window.testSwitchConfirmCalls = 0; window.confirm = () => { window.testSwitchConfirmCalls++; return false; }; ${alternate}.click()`);
+      await waitFor(() => js('window.testSwitchConfirmCalls === 1'), '取消切换');
       assert.deepEqual(await state(), before);
-
-      writeSibling([first]);
-      await js(`(${siblingSession}).click()`);
-      await waitFor(async () => await js(`document.body.textContent.includes('找不到这条对话')`), '失效会话阻止切换');
-      assert.deepEqual(await state(), before);
-      writeSibling([first, second]);
-
-      await js(`window.testSwitchConfirmCalls = 0; window.confirm = () => { window.testSwitchConfirmCalls++; return false; }; (${siblingSession}).click()`);
-      await waitFor(async () => await js(`window.testSwitchConfirmCalls === 1 && !(${siblingSession}).disabled`), '取消切换');
-      assert.deepEqual(await state(), before);
-
       let rejectSave = true;
       ipcMain.removeHandler('project:save');
       ipcMain.handle('project:save', (_event, target, payload) => {
@@ -201,21 +193,15 @@ app.whenReady().then(async () => {
         fs.writeFileSync(target, cnode.encodeCnode(payload));
         return { ok:true, filePath:target };
       });
-      await js(`window.confirm = () => true; window.__codenodeSession.getState().pushUser('切换前保存的消息'); (${siblingSession}).click()`);
-      await waitFor(async () => await js(`document.body.textContent.includes('当前项目未能保存')`), '保存失败阻止切换');
+      await js(`window.confirm = () => true; window.__codenodeSession.getState().pushUser('切换前保存的消息'); ${alternate}.click()`);
+      await waitFor(() => js("document.body.textContent.includes('当前项目未能保存')"), '保存失败阻止切换');
       assert.equal((await state()).file, projectFile);
       assert.equal((await state()).draft, before.draft);
       rejectSave = false;
-      await js(`(${siblingSession}).click()`);
-      await waitFor(async () => (await state()).id === 'sibling-second', '确认后进入同目录指定会话');
-      const after = await state();
-      assert.equal(after.root, root);
-      assert.equal(after.file, sibling);
-      assert.deepEqual(after.messages.map(message => message.content), ['第二条独立消息']);
+      await js(`${alternate}.click()`);
+      await waitFor(async () => (await state()).file === alternateFile, '进入另一个工作区');
       assert.ok(cnode.decodeCnode(fs.readFileSync(projectFile)).canvases.messages.some(message => message.content === '切换前保存的消息'));
       assert.equal(fs.readFileSync(readme, 'utf8'), '当前目录文件');
-      assert.ok(await js(`!!(${group(projectFile)}) && !!(${group(sibling)})`));
-      assert.equal(await js(`window.__codenodeProject.getState().projectFile === ${currentPath}`), false);
       console.log('PROJECT SWITCH AND FILE EDITOR UI: PASS');
       app.quit();
       return;
@@ -296,7 +282,7 @@ app.whenReady().then(async () => {
       assert.equal(await js(`window.__codenodeSession.getState().messages.some(message=>message.content==='必须保留的聊天')`),true);
       await js(`window.__codenodeUi.getState().closeSettings()`);
       win.webContents.reload();await sleep(350);
-      await js(`Array.from(document.querySelectorAll('.project-row-menu button')).find(button => button.closest('.project-group').dataset.projectPath === ${JSON.stringify(projectFile)} && button.textContent === '打开项目').click()`);
+      await js(`Array.from(document.querySelectorAll('.project-group-name')).find(button => button.closest('.project-group').dataset.projectPath === ${JSON.stringify(projectFile)}).click()`);
       await waitFor(async()=>await js(`!!document.querySelector('.activity-bar')`),'重新打开项目');
       assert.equal(await js(`!!window.__codenodeSession.getState().sessions[${JSON.stringify(archivedId)}]`),false);
       await js(`window.__codenodeUi.getState().openSettings('rag')`);await sleep(120);
@@ -340,7 +326,7 @@ app.whenReady().then(async () => {
       await js(`window.__codenodeStore.getState().updateNodeData('auto-task',{label:'关闭自动保存后修改'})`);await sleep(750);
       assert.equal(fs.readFileSync(projectFile,'utf8'),prior);
       assert.equal(await js(`document.querySelector('.toolbar-save-state').textContent`),'未保存');
-      await js(`document.querySelector('.project-row-menu:has([data-action=save]) summary').click();document.querySelector('.project-row-menu[open] [data-action=save]').click()`);
+      Menu.getApplicationMenu().getMenuItemById('save-project').click(null, win);
       await waitFor(async()=>cnode.decodeCnode(fs.readFileSync(projectFile)).graph.nodes.some(node=>node.data.label==='关闭自动保存后修改'),'手动保存仍可用');
       await js(`window.__codenodeUi.getState().updatePreferences({autoSaveEnabled:true})`);await sleep(80);
       ipcMain.removeHandler('project:save');let saveFails=true;const writeScopes=[];
@@ -352,7 +338,7 @@ app.whenReady().then(async () => {
       await waitFor(async()=>await js(`document.querySelector('.toolbar-save-state').textContent==='保存失败'`),'写入失败状态');
       assert.ok(await js(`document.querySelector('.toolbar-save-state').title.includes('模拟磁盘写入失败')`));
       saveFails=false;
-      await js(`document.querySelector('.project-row-menu:has([data-action=save]) summary').click();document.querySelector('.project-row-menu[open] [data-action=save]').click()`);
+      Menu.getApplicationMenu().getMenuItemById('save-project').click(null, win);
       await waitFor(async()=>await js(`document.querySelector('.toolbar-save-state').textContent==='已保存'`),'失败后重试');
       await js(`window.__codenodeStore.getState().updateNodeData('auto-task',{label:'旧项目最后一份修改'})`);await sleep(50);
       await js(`window.__codenodeProject.getState().loadRoot(${JSON.stringify(alternateRoot)})`);
@@ -422,6 +408,8 @@ app.whenReady().then(async () => {
       win.setSize(1300,850);win.showInactive();
       await js(`window.__codenodeUi.getState().openSettings('extensions')`);
       await waitFor(() => js("!!document.querySelector('.project-tools .extensions-add')"), '项目工具接入入口');
+      assert.doesNotMatch(await js("document.querySelector('.plugin-navigation').innerText"), /已接入|暂无项目扩展/);
+      assert.equal(await js("!!document.querySelector('.plugin-installed-navigation')"), false);
       await js("document.querySelector('.extensions-add').click()");
       await waitFor(() => js("!!document.querySelector('[aria-label=扩展类型]')"), '工具接入表单');
       await js("const type = document.querySelector('[aria-label=扩展类型]'); type.value = 'mcp'; type.dispatchEvent(new Event('change', {bubbles:true}))");
@@ -436,6 +424,8 @@ app.whenReady().then(async () => {
       const manifest=path.join(root,'.codenode','extensions.json');
       assert.equal(JSON.parse(fs.readFileSync(manifest,'utf8')).extensions[0].name,'ui-command');
       await waitFor(async()=>await js(`document.querySelector('.extensions-installed')?.textContent.includes('ui-command')`),'已接入列表自动刷新');
+      await js("document.querySelector('.plugin-installed-navigation button[title=ui-command]').click()");
+      assert.equal(await js("document.querySelector('.plugin-installed-navigation [aria-current=true]')?.textContent"), 'ui-command');
       await js(`[...document.querySelectorAll('.plugin-navigation nav button')].find(button=>button.textContent.includes('技能')).click()`);
       await waitFor(() => js("!!document.querySelector('.skill-install input')"), '技能页直接输入链接');
       assert.equal(await js("document.querySelectorAll('.skills-panel input,.skills-panel select,.skills-panel textarea').length"),1);
@@ -666,7 +656,7 @@ app.whenReady().then(async () => {
       win.setSize(1300,850);
       await js(`window.__codenodeStore.getState().addNode({id:'menu-node',type:'task',position:{x:50,y:50},data:{label:'菜单验证'}});window.__codenodeStore.getState().setSelectedIds(['menu-node'])`);
       await sleep(100);
-      await js(`document.querySelector('.node-actions button[aria-expanded]').click()`);
+      await js(`document.querySelector('.react-flow__node.selected').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))`);
       await sleep(80);
       await js(`document.querySelector('.node-action-list [data-action="duplicate"]').click()`);
       assert.equal(await js(`window.__codenodeStore.getState().nodes.length`),2);
@@ -704,8 +694,6 @@ app.whenReady().then(async () => {
       console.log('RESPONSIVE WORKBENCH: PASS (five window sizes, both themes, maximum widths, new chat)');
     }
     if (process.env.CODENODE_FIRST_SEND_UI_TEST === '1') {
-      await win.webContents.executeJavaScript('document.querySelector(".project-nav-new").click()');
-      await sleep(100);
       await win.webContents.executeJavaScript(`(() => { const input=document.querySelector('.pp-input'); input.focus(); input.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true})); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,'你好'); input.dispatchEvent(new Event('input',{bubbles:true})); input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',isComposing:true,bubbles:true})); })()`);
       await sleep(150);
       assert.equal(firstSendCalls,0,'IME Enter must only confirm composing text');
@@ -713,20 +701,21 @@ app.whenReady().then(async () => {
       await sleep(80);
       await win.webContents.executeJavaScript(`document.querySelector('.pp-input').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',bubbles:true}))`);
       await waitFor(async () => firstSendCalls === 1, '首次发送你好');
-      assert.ok(await win.webContents.executeJavaScript('document.querySelector(".agent-run-status").textContent.includes("正在回复")'));
+      assert.ok(await win.webContents.executeJavaScript('document.querySelector(".cs-msg-agent-name + [role=status]") !== null'));
       for (const theme of ['dark','light']) {
       await win.webContents.executeJavaScript('window.__codenodeUi.setState({theme:'+JSON.stringify(theme)+'})');
       for (const width of [1300,900,500]) {
         win.setSize(width,740); await sleep(150);
-        const layout = await win.webContents.executeJavaScript(`(() => {const a=document.querySelector('.pp-composer').getBoundingClientRect(),b=document.querySelector('.pp-input').getBoundingClientRect(),c=document.querySelector('.pp-stop').getBoundingClientRect(),d=document.querySelector('.pp-steer-input').getBoundingClientRect(),host=document.querySelector('.workspace-main').getBoundingClientRect(),controls=document.querySelector('.pp-controls');return {input:b.height,stop:c.height,steer:d.width,contained:c.right<=a.right&&d.left>=a.left&&d.right<=a.right,overflow:controls.scrollWidth>controls.clientWidth,bottom:a.bottom<=host.bottom+1};})()`);
-        assert.ok(layout.input>=28 && layout.stop>=24 && layout.steer>50 && layout.contained && !layout.overflow && layout.bottom, 'running composer must stay visible and contained at '+width+': '+JSON.stringify(layout));
+        const layout = await win.webContents.executeJavaScript(`(() => {const a=document.querySelector('.pp-composer').getBoundingClientRect(),b=document.querySelector('.pp-input').getBoundingClientRect(),c=document.querySelector('.pp-stop').getBoundingClientRect(),host=document.querySelector('.workspace-main').getBoundingClientRect(),controls=document.querySelector('.pp-controls');return {input:b.height,stop:c.height,editable:!document.querySelector('.pp-input').disabled,contained:c.right<=a.right&&b.left>=a.left&&b.right<=a.right,overflow:controls.scrollWidth>controls.clientWidth,bottom:a.bottom<=host.bottom+1};})()`);
+        assert.ok(layout.input>=28 && layout.stop>=24 && layout.editable && layout.contained && !layout.overflow && layout.bottom, 'running composer must stay visible and contained at '+width+': '+JSON.stringify(layout));
       }
       }
       win.setSize(1300,850); win.showInactive(); await sleep(150);
       fs.mkdirSync(path.join(__dirname,"../../out"),{recursive:true});
       fs.writeFileSync(path.join(__dirname,"../../out/first-send-running.png"),(await win.webContents.capturePage()).toPNG());
-      win.hide(); completeFirstSend();
+      completeFirstSend();
       await waitFor(async () => await win.webContents.executeJavaScript('!window.__codenodeSession.getState().streaming && document.querySelector(".ap-body").textContent.includes("你好，我能为你做什么？")'), '首次回复显示');
+      win.hide();
       assert.equal(firstSendCalls,1,'first send must run exactly once');
       console.log('FIRST SEND UI: PASS (Chinese IME, immediate status, running layout, reply)');
     }
@@ -754,9 +743,7 @@ app.whenReady().then(async () => {
       assert.equal(await win.webContents.executeJavaScript('document.querySelectorAll(".canvas-tutorial-hint button").length'), 0);
       assert.equal(await win.webContents.executeJavaScript('!!document.querySelector(".project-navigation")'), true);
       assert.equal(await win.webContents.executeJavaScript('document.querySelectorAll(".project-nav-foot button").length'), 0);
-      await win.webContents.executeJavaScript('document.querySelector(".project-actions summary").click()');
-      assert.deepEqual(await win.webContents.executeJavaScript('Array.from(document.querySelectorAll(".project-actions[open] button")).map(b=>b.textContent)'), ['新建项目', '打开项目', '打开工程文件']);
-      await win.webContents.executeJavaScript('document.querySelector(".project-actions summary").click()');
+      assert.deepEqual(await win.webContents.executeJavaScript('Array.from(document.querySelectorAll(".project-nav-title button")).map(b=>b.getAttribute("aria-label"))'), ['打开文件夹']);
       await win.webContents.executeJavaScript(`(() => { const input=document.querySelector('.pp-input'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,'draft retained'); input.dispatchEvent(new Event('input',{bubbles:true})); })()`);
       await sleep(80);
       for (const view of ['node','project','agent']) {
@@ -941,7 +928,7 @@ app.whenReady().then(async () => {
       await win.webContents.executeJavaScript('document.querySelector(".pp-model").click()');
       assert.equal(await win.webContents.executeJavaScript('Array.from(document.querySelectorAll(".toolbar summary")).some(el=>el.textContent.includes("项目"))'), false);
       await win.webContents.executeJavaScript(`document.querySelector('.toolbar-dropdown').open=true`);
-      await win.webContents.executeJavaScript(`Array.from(document.querySelectorAll('.toolbar-menu button')).find(b=>b.textContent.trim()==='检查点与恢复').click()`);
+      await win.webContents.executeJavaScript(`Array.from(document.querySelectorAll('.toolbar-menu button')).find(b=>b.textContent.trim()==='画布快照').click()`);
       await waitFor(async () => await win.webContents.executeJavaScript('!!document.querySelector(".dock-checkpoints")'), '恢复菜单入口');
       await win.webContents.executeJavaScript('window.__codenodeUi.getState().closeDock()');
       win.showInactive(); await sleep(200);
@@ -970,17 +957,15 @@ app.whenReady().then(async () => {
       await sleep(100);
       await win.webContents.executeJavaScript(`(() => { const graph=window.__codenodeStore.getState(); graph.addNode({id:'phase-one',type:'task',position:{x:40,y:40},data:{label:'阶段一',prompt:'',status:'pending'}}); graph.addNode({id:'phase-two',type:'stage',position:{x:400,y:40},data:{label:'阶段二',prompt:'第二阶段原文',status:'pending'}}); graph.setSelectedIds(['phase-one']); })()`);
       await sleep(100);
-      assert.equal(await win.webContents.executeJavaScript('document.querySelector(".node-editor")'), null, '任务节点默认只有一个指令编辑区');
-      await win.webContents.executeJavaScript(`(() => { const input=document.querySelector('.react-flow__node[data-id="phase-one"] .wf-node-prompt'); input.focus(); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,'第一阶段任务'); input.dispatchEvent(new Event('input',{bubbles:true})); })()`);
-      await win.webContents.executeJavaScript('document.querySelector(\'.node-actions [aria-label="展开输入框"]\').click()');
+      await win.webContents.executeJavaScript(`(() => { const input=document.querySelector('.node-editor textarea'); input.focus(); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,'第一阶段任务'); input.dispatchEvent(new Event('input',{bubbles:true})); })()`);
       await sleep(100);
       assert.equal(await win.webContents.executeJavaScript('document.querySelector(".node-editor textarea").value'), '第一阶段任务');
-      await win.webContents.executeJavaScript('document.querySelector(".node-editor button[aria-label=保存节点]").click()');
-      await sleep(200);
-      await waitFor(async () => cnode.decodeCnode(fs.readFileSync(projectFile)).canvases?.sessions.some(s=>s.root?.nodes.some(n=>n.id==='phase-one' && n.data.prompt==='第一阶段任务')), '节点 Prompt 写入工程');
+      assert.equal(await win.webContents.executeJavaScript('!!document.querySelector(".node-editor button[aria-label=保存节点]")'), false);
+      await win.webContents.executeJavaScript('window.__codenodeUi.getState().updatePreferences({autoSaveEnabled:true,autoSaveDelayMs:500})');
+      await waitFor(async () => cnode.decodeCnode(fs.readFileSync(projectFile)).canvases?.sessions.some(s=>s.root?.nodes.some(n=>n.id==='phase-one' && n.data.prompt==='第一阶段任务')), '节点指令自动写入工程');
       await win.webContents.executeJavaScript('window.__codenodeStore.getState().setSelectedIds(["phase-two"])');
       await sleep(100);
-      assert.equal(await win.webContents.executeJavaScript('document.querySelector(".react-flow__node.selected .wf-node-prompt").value'), '第二阶段原文');
+      assert.equal(await win.webContents.executeJavaScript('document.querySelector(".node-editor textarea").value'), '第二阶段原文');
       await win.webContents.executeJavaScript('window.__codenodeStore.getState().updateNodeData("phase-one",{status:"running"})');
       await sleep(100);
       assert.ok(await win.webContents.executeJavaScript('!!document.querySelector(".wf-node-task.wf-status-running")'));
@@ -1073,21 +1058,25 @@ app.whenReady().then(async () => {
       console.log('MODEL CONNECTION UI: PASS (provider sidebar, encrypted provider key, sibling model reuse, custom provider fields, responsive layout)');
     }
 
-    const composerFile = path.join(root, 'composer-project.cnode');
-    dialog.showSaveDialog = async () => ({ canceled: false, filePath: composerFile });
+    const folder = fs.mkdtempSync(path.join(root,'composer-project-'));
+    const composerFile = path.join(folder, 'workflow.cnode');
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths:[folder] });
     await win.webContents.executeJavaScript(`document.querySelector('.composer-project summary').click();
-      [...document.querySelectorAll('.composer-project[open] button')].find(button => button.textContent.includes('新增项目')).click()`);
+      [...document.querySelectorAll('.composer-project[open] button')].find(button => button.textContent.includes('打开项目文件夹')).click()`);
     await waitFor(() => win.webContents.executeJavaScript(`document.querySelector('.composer-project summary').textContent.includes('composer-project')`), '新增后选中项目');
     assert.ok(cnode.decodeCnode(fs.readFileSync(composerFile)).ok);
-    assert.equal(await win.webContents.executeJavaScript(`!!document.querySelector('.conversation-welcome, .pp-input[placeholder], .status-hint')`), false);
+    assert.equal(await win.webContents.executeJavaScript(`!!document.querySelector('.conversation-welcome, .status-hint')`), false);
 
-    fs.writeFileSync(invalidFile, 'invalid cnode file');
+    assert.equal(await win.webContents.executeJavaScript("document.querySelector('.pp-input').placeholder"), '描述画布任务、节点或连线…');
+    const invalidRoot = fs.mkdtempSync(path.join(root,'invalid-'));
+    fs.writeFileSync(path.join(invalidRoot,'workflow.cnode'), 'invalid cnode file');
+    dialog.showOpenDialog = async () => ({canceled:false,filePaths:[invalidRoot]});
     await win.webContents.executeJavaScript('window.__codenodeProject.setState({root:null,projectFile:null})');
     await waitFor(async () => await win.webContents.executeJavaScript('!!document.querySelector(".canvas-wrap") && window.__codenodeUi.getState().booted'), '返回启动工作台首页');
-    await win.webContents.executeJavaScript('[...document.querySelectorAll(".project-actions button")].find(button=>button.textContent==="打开工程文件").click()');
-    await waitFor(async () => await win.webContents.executeJavaScript('document.querySelector(".status-toast")?.textContent.includes("打开工程文件失败")'), '损坏文件错误提示');
+    await win.webContents.executeJavaScript('document.querySelector(".workspace-open-folder").click()');
+    await waitFor(async () => await win.webContents.executeJavaScript('document.querySelector(".status-toast")?.textContent.includes("打开工作区失败")'), '损坏文件错误提示');
     const error = await win.webContents.executeJavaScript('document.querySelector(".status-toast:not(:empty)").textContent');
-    assert.match(error, /打开工程文件失败/);
+    assert.match(error, /打开工作区失败/);
     assert.equal(await win.webContents.executeJavaScript('window.__codenodeProject.getState().root'), null);
     console.log('PROJECT UI TEST: PASS');
     process.exitCode = 0;

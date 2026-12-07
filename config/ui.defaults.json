@@ -70,7 +70,7 @@
       "id": "checkpoints",
       "description": "打开检查点列表，创建快照或恢复先前保存的状态。",
       "group": "工具与历史",
-      "label": "检查点与恢复"
+      "label": "画布快照"
     }
   ],
   "activityBarWidth": 48,

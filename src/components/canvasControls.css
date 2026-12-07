@@ -188,14 +188,17 @@
   background: var(--menu-surface); color: var(--glass-text); border: 1px solid var(--glass-border);
   border-radius: 10px; box-shadow: var(--glass-shadow);
 }
-.node-actions { display: flex; align-items: center; padding: 3px; width: max-content; }
-.node-editor { display: flex; flex-direction: column; padding: 10px 12px 8px; gap: 6px; }
+.node-actions { left: 0; display: flex; align-items: center; gap: 2px; padding: 4px; width: max-content; max-width: calc(100% - 16px); overflow-x: auto; }
+.node-editor { display: flex; flex-direction: column; padding: 14px 16px 10px; gap: 8px; }
 .node-editor textarea {
-  flex: 1; min-height: 0; width: 100%; box-sizing: border-box; resize: none; padding: 2px 28px 2px 0;
-  border: 0; background: transparent; color: inherit; font: inherit; line-height: 1.5; outline: none;
+  flex: 1; min-height: 0; width: 100%; box-sizing: border-box; resize: none; padding: 2px 30px 2px 0;
+  border: 0; background: transparent; color: inherit; font: inherit; font-size: 15px; line-height: 1.55; outline: none;
 }
+.node-reply { overflow: auto; max-height: 45%; white-space: pre-wrap; font-size: 12px; }
+.node-reply summary { cursor: pointer; color: var(--glass-muted); }
 .node-editor:focus-within { border-color: var(--glass-accent); }
 .node-editor footer, .node-editor footer span { display: flex; align-items: center; gap: 6px; }
+.node-editor footer button { min-width: 34px; min-height: 32px; }
 .node-editor footer { font-size: 12px; color: var(--glass-muted); }
 .node-editor footer small { margin-left: auto; }
 .node-editor button { display: grid; place-items: center; border: 0; border-radius: 6px; padding: 4px; cursor: pointer; color: inherit; background: var(--menu-hover); }
@@ -206,14 +209,7 @@
   display: flex; align-items: center; justify-content: center; gap: 7px; cursor: pointer;
   border: 0; border-radius: 5px; background: var(--menu-surface); color: var(--glass-text);
 }
-.node-actions > button { height: 29px; min-width: 0; padding: 0 6px; font: inherit; font-size: 11px; white-space: nowrap; }
-.node-actions > button svg { width: 14px; height: 14px; flex: none; }
-.node-actions-compact > button { width: 29px; padding: 0; flex: 0 0 29px; }
-.node-actions > button span:last-child { overflow: hidden; text-overflow: ellipsis; }
-.node-action-list {
-  position: absolute; right: 0; top: 100%; z-index: 1; width: 140px; padding: 4px; background: var(--menu-surface);
-  border: 1px solid var(--glass-border); box-shadow: var(--glass-shadow); border-radius: 8px;
-}
-.node-action-list button { width: 100%; padding: 7px; justify-content: flex-start; }
+.node-action-list button { flex: none; height: 28px; padding: 0 7px; white-space: nowrap; font: inherit; font-size: 12px; background: transparent; }
+.node-action-list svg { width: 16px; height: 16px; }
 .node-action-list button[data-action='delete'] { color: var(--menu-danger); }
 .node-actions button:is(:hover,:focus-visible) { background: var(--menu-hover); }

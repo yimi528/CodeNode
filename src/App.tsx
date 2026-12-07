@@ -1,3 +1,4 @@
+import { currentConversation } from './lib/conversationThreads';
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react';
 import { themeTokens } from './lib/theme';
 import { useReactFlow } from '@xyflow/react';
@@ -15,7 +16,7 @@ import { selectConversationOpen, useUiStore } from './store/uiStore';
 import { useSessionStore } from './store/sessionStore';
 import { useProjectStore } from './store/projectStore';
 import { useTrellisStore } from './store/trellisStore';
-import { newProject, openProject, saveProject, restoreLastProject } from './lib/projectActions';
+import { openProject, saveProject, restoreLastProject } from './lib/projectActions';
 import { installToolListener } from './lib/toolUi';
 import ToolDialog from './components/ToolDialog';
 import GoalAutoAdvanceManager from './components/GoalAutoAdvanceManager';
@@ -82,12 +83,25 @@ export default function App() {
   useProjectAutoSave();
   const requestedPage = useUiStore(s => s.appPage);
   const projectRoot = useProjectStore(s => s.root);
-  const conversation = useSessionStore(s => s.memoryConversationId);
+  const conversation = useSessionStore(currentConversation);
   const streaming = useSessionStore(s => s.streaming);
   const trellisReady = useTrellisStore(s => s.root === projectRoot && s.project?.detected === true);
   const trellisUnavailable = useTrellisStore(s => s.root === projectRoot && !s.loading && (s.project?.detected === false || !s.project && !!s.error));
   const refreshTrellis = useTrellisStore(s => s.refresh);
   const appPage = requestedPage === 'tasks' && !trellisReady ? 'workbench' : requestedPage;
+  useEffect(() => window.codenode?.onWorkbenchMenuCommand?.(command => {
+    const ui = useUiStore.getState();
+    if (!useProjectStore.getState().root) {
+      ui.setToast('请先打开或新建项目');
+      return;
+    }
+    if (command === 'save-project') {
+      void saveProject();
+    } else {
+      ui.setAppPage('workbench');
+      ui.openDock(command);
+    }
+  }), []);
   useEffect(() => {
     if (projectRoot && window.codenode?.trellisProject) void refreshTrellis(projectRoot, conversation);
   }, [projectRoot, conversation, streaming, refreshTrellis]);
@@ -210,14 +224,15 @@ export default function App() {
       if (!useProjectStore.getState().root) {
         if (mod && e.key.toLowerCase() === 'n') {
           e.preventDefault();
-          void newProject();
+          void openProject();
         } else if (mod && e.key.toLowerCase() === 'o') {
           e.preventDefault();
           void openProject();
         }
         return;
       }
-      if (!replay && ui.preferences.workbenchView === 'overview' && ui.sideTab !== 'project') return;
+      const overview = !replay && ui.preferences.workbenchView === 'overview' && ui.sideTab !== 'project';
+      if (overview && !(mod && key === 's')) return;
 
       // 删除选中节点。
       // 与画布节点的分工：焦点落在画布节点内部（.vs-scope）时让位——由画布节点自己的快捷键删图形，
@@ -243,7 +258,7 @@ export default function App() {
       }
 
       // 选中的是画布节点 / 焦点在矢量画布内时，快捷键交给画布节点处理
-      const activeVector = ui.sideTab !== 'project' && ui.preferences.vectorEditorEnabled ? useVectorPlugin.getState().plugin?.getActiveVectorNode() : null;
+      const activeVector = !overview && !replay && ui.sideTab !== 'project' && ui.preferences.vectorEditorEnabled ? useVectorPlugin.getState().plugin?.getActiveVectorNode() : null;
       if (activeVector && activeVector === selectedId) return;
       if (isVectorNodeFocus()) return;
 
@@ -258,7 +273,7 @@ export default function App() {
       }
       if (mod && e.key.toLowerCase() === 'n') {
         e.preventDefault();
-        void newProject();
+        void openProject();
         return;
       }
       if (mod && e.key.toLowerCase() === 'o') {
@@ -361,7 +376,7 @@ export default function App() {
               </div>
             </div>
           </div>
-          <div hidden={appPage !== 'workbench'} className="app-workbench-status" data-canvas={canvasVisible}>
+          <div hidden={appPage !== 'workbench'} className="app-workbench-status" data-canvas={canvasVisible} data-replay={replayVisible}>
             <StatusBar showCanvasStatus={canvasVisible} />
           </div>
         </div>

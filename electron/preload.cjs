@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('codenode', {
   saveGraph: (data) => ipcRenderer.invoke('graph:save', data),
@@ -33,18 +33,29 @@ contextBridge.exposeInMainWorld('codenode', {
   subagentViews: (root, options) => ipcRenderer.invoke('agent:subagents', root, options),
   // §4.2：运行中插话（steering）—— 长任务跑偏时不用整停
   steerAgent: (requestId, text) => ipcRenderer.invoke('agent:steer', requestId, text),
+  createDraftProject: () => ipcRenderer.invoke('project:create-draft'),
   createProject: (currentFile) => ipcRenderer.invoke('project:create', currentFile),
+  openCanvasMedia: (root, file) => ipcRenderer.invoke('media:open', root, file),
+  releaseCanvasMedia: url => ipcRenderer.send('media:release', url),
+  importCanvasMedia: (root, file) => ipcRenderer.invoke('media:import', root, webUtils.getPathForFile(file)),
   listProject: (root) => ipcRenderer.invoke('project:list', root),
   readProjectFile: (root, relPath, options) => ipcRenderer.invoke('project:read', root, relPath, options),
   openProjectDocument: (root, relPath) => ipcRenderer.invoke('project:open-document', root, relPath),
   writeProjectFile: (root, relPath, content, backup) => ipcRenderer.invoke('project:write', root, relPath, content, backup),
   searchProject: (root, query, maxResults) => ipcRenderer.invoke('project:search', root, query, maxResults),
   runProjectCommand: (root, command, timeoutSeconds) => ipcRenderer.invoke('project:run', root, command, timeoutSeconds),
+  architectureBind: (root, key, target) => ipcRenderer.invoke('project:architecture-bind', root, key, target),
+  architecture: (root, indexId, digest) => ipcRenderer.invoke('project:architecture', root, indexId, digest),
   workflowState: (root, workflowId, request) => ipcRenderer.invoke('project:workflow-state', root, workflowId, request),
   workflowExecute: (root, workflowId, request) => ipcRenderer.invoke('project:workflow-execute', root, workflowId, request),
   startProjectCommand: (root, command, timeoutSeconds) => ipcRenderer.invoke('project:run:start', root, command, timeoutSeconds),
   stopProjectCommand: (sessionId) => ipcRenderer.invoke('project:run:stop', sessionId),
   sendProjectCommandInput: (sessionId, input) => ipcRenderer.invoke('project:run:input', sessionId, input),
+  onWorkbenchMenuCommand: (cb) => {
+    const listener = (_event, command) => cb(command);
+    ipcRenderer.on('workbench:menu-command', listener);
+    return () => ipcRenderer.removeListener('workbench:menu-command', listener);
+  },
   onProjectCommandEvent: (cb) => {
     const listener = (_e, data) => cb(data);
     ipcRenderer.on('project:run:event', listener);
@@ -127,6 +138,11 @@ contextBridge.exposeInMainWorld('codenode', {
   modelsSave: (model) => ipcRenderer.invoke('models:save', model),
   modelsDelete: (id) => ipcRenderer.invoke('models:delete', id),
   modelsActive: (id) => ipcRenderer.invoke('models:active', id),
+  archiveChat: record => ipcRenderer.invoke('chat-archive:save', record),
+  listChatArchive: () => ipcRenderer.invoke('chat-archive:list'),
+  readChatArchive: key => ipcRenderer.invoke('chat-archive:read', key),
+  finishChatRestore: (key, archivedAt) => ipcRenderer.invoke('chat-archive:restored', key, archivedAt),
+  conversationHandoff: (root, notes, modelId) => ipcRenderer.invoke('conversation:handoff', root, notes, modelId),
   agentChat: (payload) => ipcRenderer.invoke('agent:chat', payload),
   startDictation: () => ipcRenderer.invoke('app:start-dictation'),
   stopAgent: (requestId) => ipcRenderer.invoke('agent:stop', requestId),

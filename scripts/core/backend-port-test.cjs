@@ -37,6 +37,12 @@ async function main(){
  assert.equal((await input).content,'INPUT_alice');assert(calls().some(c=>c.method==='session/load'),'shared continuity resumes the same owner session');
  const isolated=await port.submit({id:'isolated-task',continuity:'isolated',projectRoot:root,prompt:'hello'},{ownerId:'alice'});assert.equal(isolated.state,'COMPLETED');
  assert.equal(calls().filter(c=>c.method==='session/new').length,2);
+ for(const allow of [false,true]){
+   const result=await port.submit({id:'silent-permission-'+allow,projectRoot:root,prompt:'permission',
+     acpPermissionDecision:allow, confirm:()=>assert.fail('Desktop protocol decisions must not prompt')},{ownerId:'alice'});
+   assert.ok(!events.some(e=>e.taskId==='silent-permission-'+allow&&e.data.authorizationId));
+   assert.equal(result.content,allow?'ALLOWED':'DENIED');
+ }
  const cancel=port.submit({id:'cancel-task',projectRoot:root,prompt:'permission'},{ownerId:'alice'});
  await wait(()=>events.some(e=>e.taskId==='cancel-task'&&e.type==='authorization'));
  await assert.rejects(port.cancel('cancel-task',{ownerId:'bob'}),/不属于/);await port.cancel('cancel-task',{ownerId:'alice'});

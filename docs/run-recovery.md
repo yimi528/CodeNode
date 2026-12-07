@@ -13,6 +13,44 @@ The default coding flow is: search for a symbol or error, read the file, edit, r
 - The conversation shows "edited N files" with an expandable diff, and editing the same file twice counts once. Reasoning, task traces and raw tool records stay in the run data.
 - **Settings → Retrieval** toggles local retrieval, vector expansion and strict answer validation per project. Vectors and strict validation are off by default; SQLite vector support and the Milvus SDK are not installed with the default dependencies — install the extension yourself and repackage if you need them. Explicitly enabled model services still cost extra requests and time.
 
+## Built-in agent request sequence
+
+In this desktop chat, the model needs a tool to answer. The UI sends one request and receives progress over a separate IPC event channel while it waits for the reply.
+
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant UI as Chat UI
+    participant R as Main process runner
+    participant M as Model
+    participant T as Tool registry
+    U->>UI: Submit task
+    UI->>R: agent:chat
+    loop Each model turn that needs a tool
+        R->>M: Send context and tool definitions
+        M-->>R: Request tool with arguments
+        R->>T: Submit call for permission and argument checks
+        opt Interactive approval required
+            T->>UI: tools:request
+            UI->>U: Show action and scope
+            U-->>UI: Approve or deny
+            UI-->>T: tools:response
+        end
+        alt Execution allowed
+            T->>T: Execute tool
+            T-->>R: Return tool result
+        else User denied approval
+            T-->>R: APPROVAL_DENIED
+        end
+        R->>R: Add result to next turn
+        R-->>UI: agent:delta (tool_result)
+    end
+    R->>M: Request answer
+    M-->>R: Return final answer
+    R-->>UI: Resolve agent:chat with run result
+    UI-->>U: Show reply
+```
+
 ## Roles, models and budgets
 
 **Settings → Cost & models** assigns a connected model to the explorer, builder, verifier, reviewer and canvas roles; by default they follow the model selected in the conversation. Small-task admission is decided locally: a single ordinary operation or a clear single-file read goes back to the main agent rather than starting a submodel. The settings page shows token, cache-hit, retry and cost attribution per task and role, along with run completion and per-check results; a missing price shows as unknown, and completion is never treated as correctness.

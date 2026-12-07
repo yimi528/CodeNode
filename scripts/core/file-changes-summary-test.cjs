@@ -23,4 +23,12 @@ assert.equal(files.map(file => file.path).join(','), 'src/a.ts,partial-ok.txt,no
 assert.equal(files[0].reviews.length, 2);
 assert.equal(summarize([{ name: 'workbench_edit', ok: true, args: { path: 'fake.ts' } }]).length, 0);
 assert.equal(summarize([{ name: 'retrieve_context', ok: true }]).length, 0);
+const summarizeMessage = exported.exports.messageFileChanges;
+const projectFile = { path: 'workflow.cnode', kind: 'modified' };
+const greeting = { editedFiles: ['workflow.cnode'], backendChanges: { files: [projectFile] } };
+assert.equal(summarizeMessage(greeting).length, 0);
+assert.equal(summarizeMessage({ ...greeting, backendDiff: '+++ unrelated.cnode' }).length, 0);
+assert.equal(summarizeMessage({ ...greeting, backendDiff: '+++ workflow.cnode' })[0].path, 'workflow.cnode');
+assert.equal(summarizeMessage({ ...greeting, backendChanges: { files: [{ ...projectFile, agentReported: true }] } })[0].path, 'workflow.cnode');
+assert.equal(summarizeMessage({ ...greeting, tools: [{ name: 'edit_file', ok: true, args: { path: 'workflow.cnode' } }] })[0].path, 'workflow.cnode');
 console.log('FILE CHANGES SUMMARY: PASS (distinct successful files, partial batches, real observations, no canvas/reads/failed/pending/unchanged writes)');

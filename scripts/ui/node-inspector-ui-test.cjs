@@ -66,18 +66,9 @@ app.whenReady().then(async () => {
         const task = { count: graph.getState().nodes.length, type: graph.getState().nodes.find(n => n.id === graph.getState().selectedId)?.type,
           open: ui.getState().sideOpen, panel: !!document.querySelector('.side-panel') };
 
-        const inlineEditor = document.querySelector('.react-flow__node.selected .wf-node-prompt');
-        if (!inlineEditor || document.querySelector('.node-editor')) throw Error('任务节点应显示内联编辑器');
-        const previousHeight = inlineEditor.clientHeight;
-        const longPrompt = '逐项检查交互与验收条件，并记录验证结果。'.repeat(6);
-        inlineEditor.focus();
-        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(inlineEditor, longPrompt);
-        inlineEditor.dispatchEvent(new Event('input', { bubbles: true })); await sleep(70);
-        if (inlineEditor.clientHeight <= previousHeight || inlineEditor.scrollHeight > inlineEditor.clientHeight + 1 ||
-            graph.getState().nodes.find(n => n.id === graph.getState().selectedId).data.prompt !== longPrompt)
-          throw Error('内联指令编辑后应保存并随文案增高');
-        inlineEditor.blur();
-        click('.node-actions [aria-label="展开输入框"]'); await sleep(50);
+        click('.react-flow__node.selected .wf-node-prompt'); await sleep(80);
+        if (!document.activeElement.matches('.node-editor textarea') || !document.querySelector('.node-actions'))
+          throw Error('单击节点应直接进入浮动输入框');
         const editor = document.querySelector('.node-editor textarea');
         const editorBox = editor.closest('section').getBoundingClientRect();
         const cardBox = document.querySelector('.react-flow__node.selected').getBoundingClientRect();

@@ -42,6 +42,33 @@
 
 使用隔离工作树时，先用 `inspect_merge` 预览文件、分支版本和内容指纹，再确认 `merge`。冲突或版本漂移会阻断下游，主工作树不会自动回滚其他任务的改动。
 
+## 子任务交接时序
+
+例如，Explorer 先定位需要修改的文件，Builder 再使用已核验的位置实施修改。图中两次委派之间有一次显式复核。
+
+```mermaid
+sequenceDiagram
+    participant P as 主 Agent
+    participant D as 委派工具与调度器
+    participant E as Explorer
+    participant B as Builder
+    P->>D: delegate_task (explorer)
+    D->>E: 分配只读探查任务
+    E-->>D: 提交文件位置、来源与摘要
+    D-->>P: 返回候选结果与任务 ID
+    P->>P: 核对来源与产物
+    P->>D: review_subagent_result (confirm)
+    P->>D: delegate_task (builder, dependsOnTaskIds)
+    D->>D: 检查依赖的确认状态和产物指纹
+    alt 已确认且仍有效
+        D->>B: 派发任务并传入已确认摘要
+        B-->>D: 返回本次修改的候选结果
+        D-->>P: 交回主 Agent 复核
+    else 依赖未获确认或已失效
+        D-->>P: 阻止此次委派并返回原因
+    end
+```
+
 ## 代码位置
 
 | 范围 | 代码 |

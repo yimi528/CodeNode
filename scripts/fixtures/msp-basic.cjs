@@ -51,6 +51,7 @@ function afterStream() {
 }
 function startStream(commandId) {
   emit('turn/started', { sessionId, viewCursor: 'v:2', turnId, commandId });
+  emit('item/completed', { sessionId, item: { itemId: 'progress', kind: 'agentMessage', turnId, revision: 1, text: 'Checking files.' } });
   emit('item/started', { sessionId, viewCursor: 'v:3', item: { itemId: AGENT_ITEM, kind: 'agentMessage', turnId, revision: 1, status: 'inProgress', text: '' } });
   emit('item/delta', { sessionId, viewCursor: 'v:4', itemId: AGENT_ITEM, field: 'text', delta: 'MSP_' });
   emit('item/delta', { sessionId, viewCursor: 'v:5', itemId: AGENT_ITEM, field: 'text', delta: 'RUNTIME_OK' });

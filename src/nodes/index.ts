@@ -1,5 +1,6 @@
 import type { NodeTypes } from '@xyflow/react';
 import type { WorkflowNodeData, ScopeData, VectorData } from '../types';
+import { nodePresentation } from './presentation';
 import WorkflowNode from './WorkflowNode';
 import ScopeNode from './ScopeNode';
 import FileNode from './FileNode';
@@ -25,20 +26,20 @@ export function isWorkflowCard(type?: string): boolean {
 }
 
 export const NODE_TEMPLATES = {
-  start: { label: '入口', status: 'pending', accent: workflowNodeAccent('start') },
-  end: { label: '出口', status: 'pending', accent: workflowNodeAccent('end') },
-  task: { label: '任务', status: 'pending', prompt: '', accent: workflowNodeAccent('task') },
-  tool: { label: '工具调用', status: 'pending', prompt: '', accent: workflowNodeAccent('tool') },
-  stage: { label: '子代理任务', status: 'pending', prompt: '', accent: workflowNodeAccent('stage') },
-  file: { label: '项目文件', status: 'pending', accent: workflowNodeAccent('file') },
-  image: { label: '图片', status: 'pending', accent: workflowNodeAccent('image') },
-  object: { label: '命名对象', status: 'pending', objectName: '', accent: workflowNodeAccent('object') },
+  start: { label: nodePresentation('start').label, status: 'pending', accent: workflowNodeAccent('start') },
+  end: { label: nodePresentation('end').label, status: 'pending', accent: workflowNodeAccent('end') },
+  task: { label: nodePresentation('task').label, status: 'pending', prompt: '', accent: workflowNodeAccent('task') },
+  tool: { label: nodePresentation('tool').label, status: 'pending', prompt: '', accent: workflowNodeAccent('tool') },
+  stage: { label: nodePresentation('stage').label, status: 'pending', prompt: '', accent: workflowNodeAccent('stage') },
+  file: { label: nodePresentation('file').label, status: 'pending', accent: workflowNodeAccent('file') },
+  image: { label: nodePresentation('image').label, status: 'pending', accent: workflowNodeAccent('image') },
+  object: { label: nodePresentation('object').label, status: 'pending', objectName: '', accent: workflowNodeAccent('object') },
   scope: {
-    label: '分组', status: 'pending', accent: workflowNodeAccent('scope'),
+    label: nodePresentation('scope').label, status: 'pending', accent: workflowNodeAccent('scope'),
     width: 320, height: 220, fill: '#3b2f6b', opacity: 0.16, shrink: false,
   } satisfies ScopeData,
   vector: {
-    label: '草图',
+    label: nodePresentation('vector').label,
     status: 'pending',
     accent: workflowNodeAccent('vector'),
     width: 1040,

@@ -72,7 +72,8 @@ async function main() {
   assert.equal(sessions[0].protocol, 'msp');
   assert.equal(sessions[0].permissions.enforcement, 'msp-requests');
   assert.match(happyResult.backendSession.sessionId, UUIDV7);
-  assert.equal(happyDeltas.filter(delta => delta.kind === 'content').length, 2,
+  assert.ok(happyDeltas.some(delta => delta.kind === 'content_reset'));
+  assert.equal(happyDeltas.filter(delta => delta.kind === 'content').length, 3,
     'item/delta streams progressively and item/completed does not re-emit the same text');
   assert(happyDeltas.some(delta => delta.kind === 'tool' && delta.toolCalls[0].ok === null));
   assert(happyDeltas.some(delta => delta.kind === 'tool_result' && delta.toolCalls[0].ok === true));

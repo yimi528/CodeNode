@@ -29,9 +29,9 @@ npm run dev
 ```
 
 1. **Open a project.** Select a source folder from the project sidebar, or open an existing `.cnode` project. To explore the example pictured above, open the [code review example](docs/examples/code-review.cnode).
-2. **Connect a model.** Open the model connection control beside the chat input. Choose a provider, supply its API key if needed, and enter the endpoint for a custom provider. Connect, select a model and save the connection. The backend selector also supports installed external agents. [Backend configuration](docs/backends.md)
+2. **Connect a model.** Open the model connection control beside the chat input. Choose a provider, supply its API key if needed, and enter the endpoint for a custom provider. Connect, select a model and save the connection. To use an external agent, install its CLI or adapter and select it at the top of the chat. For example, MiniMax Code needs the CLI command `mcode acp` even if you already use its desktop app. [Backend configuration](docs/backends.md)
 3. **Try a question you can verify.** In this repository, ask “Find the Fit Canvas button (适应画布). Which function runs when I click it? Give me the file path.” Open that file to check the answer. For an edit, add the scope and a testable acceptance condition.
-4. **Track a longer task.** Use `/plan` to generate a plan and follow its steps and dependencies on the canvas. For work you want to track across runs, open the overview, create a goal and enter its acceptance criteria. Review the changed files and test output, and respond to requests for approval in the workbench. [Canvas and goals](docs/canvas-and-goals.md)
+4. **Track a longer task.** Use `/plan` to generate a plan and follow its steps and dependencies on the canvas. For work you want to track across runs, open Project Goals, create a goal and enter its acceptance criteria. Review the changed files and test output, and respond to requests for approval in the workbench. [Canvas and goals](docs/canvas-and-goals.md)
 
 <details>
 <summary>See a plan in progress</summary>
@@ -58,6 +58,8 @@ Consider the Fit Canvas question. In `RUNNING`, the model requests a source sear
 
 After an interruption, checkpoints and the side-effect ledger determine which steps can proceed and which outcomes need review. Continuing creates a new run and preserves the original record. [Agent loop](electron/agent.cjs) · [Run states and recovery](docs/run-recovery.md)
 
+[View the request, tool approval and reply sequence](docs/run-recovery.md#built-in-agent-request-sequence)
+
 ### How multiple agents collaborate
 
 ![Multi-agent architecture showing delegation, role scheduling, worktree isolation and result verification before handoff](docs/architecture/multi-agent-collaboration.png)
@@ -65,6 +67,8 @@ After an interruption, checkpoints and the side-effect ledger determine which st
 1. **Delegate.** The main agent gives each subtask an objective, a role and acceptance criteria, with dependencies where needed. For a project recovery bug, an Explorer might locate the startup path, a Builder edit it, a Verifier run the regression and a Reviewer check edge cases. The Canvas role edits the workflow itself.
 2. **Schedule and isolate.** Each child runs the same ReAct loop with its own conversation, permissions and budget. The default concurrency limit is four. Safe read-only tasks can run in parallel. A writer gets exclusive access to a shared workspace, or can work in its own Git worktree alongside other isolated changes.
 3. **Verify and hand off.** A child returns a candidate summary with sources and artifacts. The main agent checks fingerprints against disk and can ask a Verifier to rerun a test. Only confirmed, still-valid summaries pass to dependent tasks. Worktree changes go through a merge preview and confirmation. Conflicts leave the isolated work available for review. [Scheduler](electron/subagentScheduler.cjs) · [Multi-agent collaboration](docs/multi-agent.md)
+
+[View the delegation, review and handoff sequence](docs/multi-agent.md#subtask-handoff-sequence)
 
 ## Agent evaluation
 

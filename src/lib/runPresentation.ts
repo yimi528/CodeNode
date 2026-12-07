@@ -1,5 +1,5 @@
 import type { SessionMsg } from '../types';
-import { summarizeFileChanges } from './fileChanges';
+import { messageFileChanges } from './fileChanges';
 
 export function runPresentation(message?: SessionMsg, busy = false, request?: 'confirm' | 'ask' | null, review = false) {
   if (request) return { label: request === 'confirm' ? '等待授权' : '等待你的回答', owner: '你', next: '在弹出的请求中处理后，Agent 才会继续。', action: 'request' };
@@ -17,7 +17,7 @@ export function runPresentation(message?: SessionMsg, busy = false, request?: 'c
 }
 
 export function deliverySummary(message: SessionMsg) {
-  const files = summarizeFileChanges(message.tools || [], [...(message.editedFiles || []), ...(message.backendChanges?.files.map(file => file.path) || [])]);
+  const files = messageFileChanges(message);
   const report = message.codeVerification;
   const failed = report?.checks.filter(check => check.status === 'failed').length || 0;
   const passed = report?.checks.filter(check => check.status === 'passed').length || 0;

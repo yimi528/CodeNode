@@ -1,0 +1,67 @@
+.cs-reply-phase {
+  --phase-pause: #885009;
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  min-width: 0;
+  max-width: 100%;
+  gap: 5px;
+  color: var(--glass-muted, #64666a);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 20px;
+}
+:root[data-theme="dark"] .cs-reply-phase { --phase-pause: #ffd18b; }
+.cs-reply-phase > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reply-inline > svg { flex: none; }
+.reply-inline svg > g { opacity: 0; }
+.reply-inline[data-phase="read"] .phase-read,
+.reply-inline[data-phase="command"] .phase-command,
+.reply-inline[data-phase="output"] .phase-output,
+.reply-inline[data-phase="tool"] .phase-tool,
+.reply-inline[data-phase="thinking"] .phase-thinking,
+.reply-inline[data-phase="edit"] .phase-edit,
+.reply-inline[data-phase="waiting"] .phase-waiting { opacity: 1; }
+.reply-inline[data-phase="waiting"] { color: var(--phase-pause); font-weight: 550; }
+.ap-head .cs-dot-running { animation: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-phase="read"] .phase-read { transform-origin: 8px 8px; animation: phase-search-circle 2.4s linear infinite; }
+  [data-phase="command"] .phase-cursor { animation: phase-cursor 1.6s ease-in-out infinite; }
+  [data-phase="tool"] .phase-wrench { transform-origin: 10.5px 5.5px; animation: phase-turn 2.4s ease-in-out infinite; }
+  [data-phase="output"] .phase-last-line { stroke-dasharray: 1; animation: phase-compose 2.4s ease-in-out infinite; }
+  .reply-inline svg > g { transition: opacity 120ms ease-out; }
+  [data-phase="thinking"] .phase-brain-fold { animation: phase-glow 1.8s ease-in-out infinite; }
+  [data-phase="edit"] .phase-pencil { animation: phase-write 1.8s ease-in-out infinite; }
+  [data-phase="edit"] .phase-ink-line { stroke-dasharray: 1; animation: phase-ink 1.8s ease-in-out infinite; }
+  [data-phase="waiting"] .phase-hand { animation: phase-breathe 3.6s ease-in-out infinite; }
+}
+/* Counter-rotation keeps the handle pointing down-right throughout the search. */
+@keyframes phase-search-circle {
+  from { transform: rotate(0turn) translateX(2px) rotate(0turn) scale(.82); }
+  to { transform: rotate(1turn) translateX(2px) rotate(-1turn) scale(.82); }
+}
+@keyframes phase-cursor {
+  0%, 42%, 100% { opacity: 1; }
+  62%, 84% { opacity: .28; }
+}
+@keyframes phase-turn {
+  0%, 18%, 100% { transform: rotate(0); }
+  50%, 64% { transform: rotate(12deg); }
+}
+@keyframes phase-compose {
+  0%, 100% { stroke-dashoffset: .78; opacity: .55; }
+  52%, 78% { stroke-dashoffset: 0; opacity: 1; }
+}
+@keyframes phase-glow { 0%, 100% { opacity: .42; } 45% { opacity: 1; } }
+@keyframes phase-write {
+  0%, 12%, 100% { transform: translate(0, 0); }
+  60%, 70% { transform: translate(3px, 0); }
+  82% { transform: translate(3px, -1px); }
+}
+@keyframes phase-ink {
+  0%, 12%, 100% { stroke-dashoffset: 1; opacity: 0; }
+  60%, 70% { stroke-dashoffset: 0; opacity: 1; }
+  95% { stroke-dashoffset: 0; opacity: 0; }
+}
+@keyframes phase-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .65; } }

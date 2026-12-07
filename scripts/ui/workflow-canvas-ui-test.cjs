@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, Menu } = require('electron');
 app.disableHardwareAcceleration();
 const project = fs.mkdtempSync(path.join(os.tmpdir(), 'codenode-workflow-canvas-'));
 const source = path.join(__dirname, '../..');
@@ -70,6 +70,7 @@ app.whenReady().then(async () => {
     assert.ok(before.titleWrap && before.promptWrap, 'long titles and prompts should wrap and grow inside the card');
     assert.equal(before.nativeResize, 'none', 'prompt sizing is automatic');
     assert.equal(before.hit, 'work', JSON.stringify(before));
+    await win.webContents.executeJavaScript(`document.querySelector('[aria-label=拖动画布]').click()`);
     win.webContents.sendInputEvent({type:'mouseMove',x:Math.round(before.center.x),y:Math.round(before.center.y)});
     win.webContents.sendInputEvent({type:'mouseDown',x:Math.round(before.center.x),y:Math.round(before.center.y),button:'left',clickCount:1});
     win.webContents.sendInputEvent({type:'mouseUp',x:Math.round(before.center.x),y:Math.round(before.center.y),button:'left',clickCount:1});
@@ -78,6 +79,21 @@ app.whenReady().then(async () => {
     assert.equal(selected, 'work', 'Workflow card must remain clickable');
     const selectedStyle = await win.webContents.executeJavaScript(`(()=>{const style=getComputedStyle(document.querySelector('.react-flow__node.selected .wf-workflow-card'));return {background:style.backgroundColor,border:style.border,radius:style.borderRadius};})()`);
     assert.deepEqual(selectedStyle, { background: before.background, border: before.border, radius: before.radius }, 'selection must keep the same card surface and border');
+    assert.ok(await win.webContents.executeJavaScript(`document.activeElement.matches('.node-editor textarea') &&
+      document.querySelector('.node-actions') && !document.querySelector('.wf-workflow-card textarea') &&
+      getComputedStyle(document.querySelector('.react-flow__node.selected .wf-workflow-card')).outlineStyle === 'none'`));
+    const toolbarLayout = await win.webContents.executeJavaScript(`(() => {
+      const toolbar = document.querySelector('.node-actions');
+      const bar = toolbar.getBoundingClientRect();
+      const node = document.querySelector('.react-flow__node.selected').getBoundingClientRect();
+      const caption = document.querySelector('[data-caption-for="work"]').getBoundingClientRect();
+      const buttons = [...toolbar.querySelectorAll('button')].map(button => button.getBoundingClientRect());
+      return { bar:bar.toJSON(), node:node.toJSON(), buttons:buttons.map(r=>r.toJSON()), matches: buttons.length === 4 && buttons.every((r,i) => r.top === buttons[0].top && (!i || r.left >= buttons[i-1].right))
+        && Math.abs(bar.left + bar.width / 2 - node.left - node.width / 2) < 1 && caption.bottom < node.top && Math.abs(caption.top - bar.bottom - 8) < 1 };
+    })()`);
+    assert.ok(toolbarLayout.matches, JSON.stringify(toolbarLayout));
+    if (screenshotDir) fs.writeFileSync(path.join(screenshotDir, 'node-toolbar.png'), (await win.webContents.capturePage()).toPNG());
+    await win.webContents.executeJavaScript(`document.querySelector('[aria-label=选择工具]').click()`);
     const dragFrom = await win.webContents.executeJavaScript(`(()=>{const r=document.querySelector('.react-flow__node[data-id="work"]').getBoundingClientRect();return{x:Math.round(r.left+45),y:Math.round(r.top+14)}})()`);
     win.webContents.sendInputEvent({type:'mouseMove',x:dragFrom.x,y:dragFrom.y});
     win.webContents.sendInputEvent({type:'mouseDown',x:dragFrom.x,y:dragFrom.y,button:'left',clickCount:1});
@@ -145,17 +161,19 @@ app.whenReady().then(async () => {
     assert.equal(await js(`!!document.querySelector('.crash,.vite-error-overlay')`), false);
     assert.equal(await js(`!!document.querySelector('.node-actions')`), false);
     await js(`document.querySelector('.react-flow__node[data-id="work"]').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))`);
-    assert.deepEqual(await js(`[...document.querySelectorAll('.node-action-list button')].map(b=>b.textContent)`), ['节点属性','复制节点','删除节点']);
+    assert.deepEqual(await js(`[...document.querySelectorAll('.node-action-list button')].map(b=>b.getAttribute('aria-label'))`), ['引用到对话','编辑节点','复制节点','删除节点']);
     await click('.node-action-list [data-action=duplicate]');
     assert.equal(await js(`window.__codenodeStore.getState().nodes.length`), 5);
     await click(button('撤销'));
     await js(`window.__codenodeStore.getState().setSelectedIds(['work'])`);
-    await click('.node-actions button[aria-expanded]');
+    await js(`document.querySelector('.react-flow__node.selected').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))`);
+    await js('new Promise(resolve=>requestAnimationFrame(resolve))');
     await js(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
-    assert.ok(await js(`document.activeElement.matches('.node-actions button[aria-expanded]') && !document.querySelector('.node-action-list')`));
+    assert.ok(await js(`document.activeElement.matches('.react-flow__node.selected') && !!document.querySelector('.node-action-list')`));
     await click(button('展开输入框'));
     assert.ok(await js(`document.querySelector('.node-editor [aria-expanded=true]') !== null`));
-    await click(button('移出画布'));
+    await js(`document.querySelector('.react-flow__node.selected').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))`);
+    await click('.node-action-list [data-action=delete]');
     assert.equal(await js(`window.__codenodeStore.getState().nodes.some(n => n.id === 'work')`), false);
     assert.equal(await js(`!!document.querySelector('.node-editor')`), false);
     await click(button('撤销'));
@@ -207,6 +225,8 @@ app.whenReady().then(async () => {
     const zoomLabel = `document.querySelector('.canvas-zoom-controls span').textContent`;
     const zoom = await js(zoomLabel);
     await click(button('放大画布'));
+    // React Flow publishes the final viewport after its scroll-end debounce.
+    await new Promise(resolve => setTimeout(resolve, 220));
     assert.ok(parseInt(await js(zoomLabel), 10) > parseInt(zoom, 10));
     assert.equal(await js(zoomLabel), await js(`Math.round(window.__codenodeUi.getState().viewport.zoom * 100) + '%'`));
     await click(button('小地图'));
@@ -222,11 +242,30 @@ app.whenReady().then(async () => {
     win.webContents.sendInputEvent({type:'mouseDown',x:pan.x,y:pan.y,button:'left',clickCount:1});
     win.webContents.sendInputEvent({type:'mouseMove',x:pan.x+60,y:pan.y+15,button:'left'});
     win.webContents.sendInputEvent({type:'mouseUp',x:pan.x+60,y:pan.y+15,button:'left',clickCount:1});
-    await new Promise(resolve => setTimeout(resolve, 90));
+    await new Promise(resolve => setTimeout(resolve, 220));
     assert.ok(await js(`window.__codenodeUi.getState().viewport.x > ${pan.before.x + 30}`), '手形工具应平移画布');
     assert.deepEqual(await js(`window.__codenodeStore.getState().nodes.find(node => node.id==='work').position`), moved);
     await click(button('选择工具'));
     assert.equal(await js(`document.querySelector('[aria-label="选择工具"]').getAttribute('aria-pressed')`), 'true');
+    const readViewport = () => js('window.__codenodeUi.getState().viewport');
+    const dispatchWheel = (deltaX, deltaY, ctrlKey = false) => js(`(() => {
+      const pane = document.querySelector('.react-flow__pane');
+      pane.dispatchEvent(new WheelEvent('wheel', {
+        bubbles: true, cancelable: true, clientX: ${pan.x}, clientY: ${pan.y},
+        deltaX: ${deltaX}, deltaY: ${deltaY}, ctrlKey: ${ctrlKey}
+      }));
+    })()`);
+    const beforeScroll = await readViewport();
+    await dispatchWheel(42, -28);
+    await new Promise(resolve => setTimeout(resolve, 220));
+    const afterScroll = await readViewport();
+    assert.ok(Math.abs(afterScroll.x - beforeScroll.x + 42) < 0.01);
+    assert.ok(Math.abs(afterScroll.y - beforeScroll.y - 28) < 0.01);
+    assert.equal(afterScroll.zoom, beforeScroll.zoom);
+    assert.deepEqual(await js(`window.__codenodeStore.getState().nodes.find(node => node.id==='work').position`), moved);
+    await dispatchWheel(0, 8, true);
+    await new Promise(resolve => setTimeout(resolve, 220));
+    assert.ok((await readViewport()).zoom < afterScroll.zoom, '触控板捏合应缩小画布');
     await click(button('吸附网格'));
     assert.equal(await js(`document.querySelector('[aria-label="吸附网格"]').getAttribute('aria-pressed')`), 'true');
     await click(button('适应画布'));
@@ -234,7 +273,7 @@ app.whenReady().then(async () => {
     await click(button('添加节点'));
     assert.equal(await js(`document.activeElement.matches('.add-menu-item')`), true);
     assert.deepEqual(await js(`[...document.querySelectorAll('.add-menu-label')].map(el => el.textContent)`),
-      ['新建任务', '调用工具', '交给子代理', '引用项目文件', '添加图片', '记录对象', '入口', '出口', '创建分组', '画草图']);
+      ['任务', '工具调用', '子代理任务', '文件素材', '图片', '数据对象', '起点', '终点', '分组', '草图']);
     assert.equal(await js(`new Set([...document.querySelectorAll('.add-menu-item svg path')].map(el => el.getAttribute('d'))).size`), 10);
     assert.equal(await js(`document.querySelector('#canvas-add-menu').getBoundingClientRect().bottom < document.querySelector('.canvas-add-trigger').getBoundingClientRect().top`), true);
     if (screenshotDir) {
@@ -308,8 +347,16 @@ app.whenReady().then(async () => {
 
     await js(`window.__codenodeUi.setState({navigationOpen:true})`);
     await click('.project-row-menu summary');
-    assert.ok(await js(`['保存项目','打开项目文件','项目终端','检查点与恢复'].every(text => [...document.querySelectorAll('.project-row-menu[open] button')].some(b => b.textContent===text))`));
-    await js(`[...document.querySelectorAll('.project-row-menu[open] button')].find(b=>b.textContent==='打开项目文件').click()`);
+    assert.deepEqual(await js(`[...document.querySelectorAll('.project-row-menu[open] button')].map(b=>b.textContent)`),
+      ['置顶','重命名','从侧栏移除']);
+    for (const tab of ['terminal','checkpoints']) {
+      const action = Menu.getApplicationMenu().getMenuItemById(tab);
+      action.click(action, win);
+      await new Promise(resolve => setTimeout(resolve, 100));
+      assert.equal(await js(`document.querySelector('.dock-tabs .active')?.textContent`), tab === 'terminal' ? '终端' : '检查点');
+      await click('.dock-close');
+    }
+    await click('.activity-bar [aria-label="文件"]');
     assert.equal(await js(`window.__codenodeUi.getState().sideTab`), 'project');
     await js(`window.__codenodeUi.getState().setSideTab('agent')`);
     await new Promise(resolve => setTimeout(resolve, 450));
@@ -380,6 +427,9 @@ app.whenReady().then(async () => {
       assert.equal(await js(`window.__codenodeStore.getState().nodes.find(n => n.id === window.__codenodeStore.getState().selectedId)?.type`), type);
       assert.equal(await js(`!!document.querySelector('#canvas-add-menu')`), false);
     }
+    assert.ok(await js(`window.__codenodeStore.getState().nodes.every(node =>
+      [...document.querySelectorAll('.wf-node-caption')].some(caption => caption.dataset.captionFor === node.id &&
+        caption.querySelector('strong')?.textContent && caption.querySelector('.wf-caption-name')?.textContent))`));
     const boundaryHandles = type => js(`[...document.querySelectorAll('.react-flow__node-${type} .wf-handle')].map(el => el.classList.contains('source') ? 'source' : 'target')`);
     assert.deepEqual(await boundaryHandles('start'), ['source']);
     assert.deepEqual(await boundaryHandles('end'), ['target']);

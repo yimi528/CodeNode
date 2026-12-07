@@ -6,7 +6,7 @@
     "model": "",
     "provider": "deepseek-official",
     "home": "",
-    "sandbox": "read-only",
+    "sandbox": "workspace-write",
     "reasoningEffort": ""
   },
   "backends": [

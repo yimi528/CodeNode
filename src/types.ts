@@ -104,6 +104,7 @@ export type FlowResult = {
 
 /** Agent 工具调用记录 */
 export type ToolRecord = {
+  kind?: string;
   id?: string;
   callId?: string;
   actor?: { role?: string; taskId?: string };
@@ -139,6 +140,10 @@ export type AgentAttachment = {
 
 /** 会话中的一条消息 */
 export type SessionMsg = {
+  threadId?: string;
+  /** External thread lineage after editing a historical user turn. */
+  historyRevision?: string;
+  nodeId?: string;
   role: 'user' | 'assistant' | 'system';
   content: string;
   /** Local history bookmark; never changes the model's execution history. */
@@ -157,7 +162,7 @@ export type SessionMsg = {
   editedFiles?: string[];
   backendDiff?: string;
   backendEvents?: Array<{ kind: string; content?: any; info?: any; terminalId?: string; output?: string; truncated?: boolean; exitStatus?: any; source?: string }>;
-  backendChanges?: { complete: boolean; scope: string; files: { path: string; kind: string; before: string | null; after: string | null }[] };
+  backendChanges?: { complete: boolean; scope: string; files: { path: string; kind: string; agentReported?: boolean; before: string | null; after: string | null }[] };
   status?: string;
   grounding?: RagGrounding;
   codeVerification?: CodeVerificationReport;

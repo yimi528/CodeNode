@@ -2,6 +2,7 @@ export type StageFile = { path: string; kind: 'added' | 'modified' | 'deleted'; 
 
 export type StageEvidence = {
   attemptId: string;
+  indexId?: string | null;
   runId: string | null;
   phase: 'done' | 'failed';
   output: string;

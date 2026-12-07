@@ -95,6 +95,28 @@ async function main(){
   const writeResult=await writable.run({projectRoot:root,prompt:'Read',confirm:async()=>true});
   assert.equal(writeResult.state,'COMPLETED');
   for(const backend of config.acpBackends){const port=require('../../electron/backends/index.cjs').createBackend(backend,{...acpSettings,backend});assert.equal(port.describe().transport,'acp');}
+  // All ACP drivers share the same content boundary, including custom executables.
+  for (const backend of config.acpBackends) {
+    const adapter = new AcpBackend({...acpSettings, backend});
+    const deltas = [];
+    adapter.events(event => deltas.push(event));
+    const update = payload => adapter.notification({method:'session/update', params:{update:payload}});
+    update({sessionUpdate:'session_info_update', title:'private session title'});
+    update({sessionUpdate:'unknown_future_event', content:{type:'text', text:'metadata'}});
+    update({sessionUpdate:'usage_update', used:9});
+    if (backend === 'codex') update({sessionUpdate:'agent_message_chunk', content:{type:'text', text:'Warning: Codex is ignoring an unrecognized configuration setting.'}});
+    update({sessionUpdate:'agent_message_chunk', messageId:'reply', content:{type:'text', text:'answer'}});
+    assert.deepEqual(deltas.map(event => event.kind), ['backend_info', 'content']);
+    assert.equal(adapter.content(), 'answer');
+    assert.equal(adapter.usage.used, 9);
+    const chunk = text => update({sessionUpdate:'agent_message_chunk', content:{type:'text', text}});
+    chunk('checking');
+    update({sessionUpdate:'tool_call',toolCallId:'read',title:'read'});
+    chunk('final ');
+    chunk('answer');
+    assert.equal(adapter.content(), 'final answer');
+    assert.equal(deltas.filter(event => event.kind === 'content_reset').length, 2);
+  }
   // Pi ships no sandbox and pi-acp never sends session/request_permission, so the
   // read-only policy is reported as unenforceable instead of silently pretended.
   const piDeltas=[];

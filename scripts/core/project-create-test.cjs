@@ -36,8 +36,34 @@ async function main() {
   assert.deepEqual(created, { ok: true, filePath: chosenPath, root });
   assert.equal(cnode.decodeCnode(fs.readFileSync(chosenPath)).ok, true);
 
+  fs.mkdirSync = originalMkdir;
   const saved = await handlers.get('project:save')(null, chosenPath, { graph: { nodes: [], edges: [] } });
   assert.deepEqual(saved, { ok: true, filePath: chosenPath });
+
+  const openFolder = () => handlers.get('project:load')(null, root);
+  assert.equal((await openFolder()).filePath, chosenPath, 'reopen the sole legacy canvas');
+  const emptyDir = fs.mkdtempSync(path.join(root, 'empty-'));
+  const first = await handlers.get('project:load')(null, emptyDir);
+  assert.equal(first.filePath, path.join(emptyDir, 'workflow.cnode'));
+  assert.ok(first.data.manifest.documentId);
+  const reopened = await handlers.get('project:load')(null, emptyDir);
+  assert.equal(reopened.data.manifest.documentId, first.data.manifest.documentId);
+
+  const other = path.join(root, 'other.cnode');
+  fs.copyFileSync(chosenPath, other);
+  assert.equal((await openFolder()).filePath, chosenPath);
+  assert.equal((await handlers.get('project:save')(null, other, {})).ok, false);
+  fs.renameSync(chosenPath, chosenPath + '.moved');
+  assert.equal((await openFolder()).ok, false, 'never switch to another file when the bound one disappears');
+  fs.renameSync(chosenPath + '.moved', chosenPath);
+
+  const legacyRoot = fs.mkdtempSync(path.join(root, 'legacy-'));
+  const named = path.join(legacyRoot, 'story.cnode');
+  fs.copyFileSync(chosenPath, named);
+  assert.equal((await handlers.get('project:load')(null, legacyRoot)).filePath, named);
+  fs.copyFileSync(named, path.join(legacyRoot, 'workflow.cnode'));
+  assert.equal((await handlers.get('project:load')(null, legacyRoot)).filePath, named);
+  assert.equal((await handlers.get('project:save')(null, legacyRoot, {graph:{nodes:[],edges:[]}})).filePath, named);
 
   const before = fs.readFileSync(chosenPath);
   const inUse = await handlers.get('project:create')(null, chosenPath);
@@ -57,7 +83,7 @@ async function main() {
   };
   const failed = await handlers.get('project:create')();
   assert.equal(failed.ok, false);
-  assert.match(failed.error, /EPERM: write denied/);
+  assert.match(failed.error, /已绑定画布/);
 
   const saveFailed = await handlers.get('graph:save')(null, { graph: { nodes: [], edges: [] } });
   assert.equal(saveFailed.ok, false);

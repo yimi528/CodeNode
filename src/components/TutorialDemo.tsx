@@ -11,9 +11,9 @@ export default function TutorialDemo({ topic }: { topic: TutorialTopic }) {
   return <div className={`tutorial-demo demo-${topic}`} aria-label="独立操作演示">
     <span className="tutorial-demo-caption">可点击体验 · 不影响当前画布</span>
     {topic === 'create' && <div className="tutorial-demo-create">
-      <div className="tutorial-demo-menu"><strong>添加节点</strong><button aria-pressed={created} onClick={() => setCreated(true)}><NodeIcon type="task" /> 新建任务 <span aria-hidden="true">↖</span></button><span>引用项目文件</span><span>添加图片</span><span>画草图</span></div>
+      <div className="tutorial-demo-menu"><strong>添加节点</strong><button aria-pressed={created} onClick={() => setCreated(true)}><NodeIcon type="task" /> 任务 <span aria-hidden="true">↖</span></button><span>文件素材</span><span>图片</span><span>草图</span></div>
       <span className="tutorial-demo-arrow" aria-hidden="true">╌╌→</span>
-      <div className="tutorial-demo-result" aria-live="polite">{created ? <div className="tutorial-demo-node"><strong>任务节点</strong><span>节点已创建，可以继续编辑内容。</span></div> : <p>点击左侧「新建任务」，<br/>试着创建第一个节点。</p>}</div>
+      <div className="tutorial-demo-result" aria-live="polite">{created ? <div className="tutorial-demo-node"><strong>任务节点</strong><span>节点已创建，可以继续编辑内容。</span></div> : <p>点击左侧「任务」，<br/>试着创建第一个节点。</p>}</div>
     </div>}
     {topic === 'edit' && <div className="tutorial-demo-editor"><label>节点名称<input aria-label="演示节点名称" value={title} onChange={event => setTitle(event.target.value)} maxLength={40}/></label><div className="tutorial-demo-node"><strong>{title || '未命名节点'}</strong><span>名称会同步显示在节点上。</span></div></div>}
     {topic === 'connect' && <div className="tutorial-demo-connect"><div className="tutorial-demo-chain"><div className="tutorial-demo-node"><strong>资料</strong><span>提供项目文件</span></div><span className={connected ? 'demo-wire connected' : 'demo-wire'} aria-hidden="true">╌╌→</span><div className="tutorial-demo-node"><strong>任务节点</strong><span>完成具体任务</span></div></div><button className="tutorial-secondary" onClick={() => setConnected(value => !value)}>{connected ? '断开示例连线' : '连接两个示例节点'}</button><p role="status">{connected ? '已连接：资料 → 任务' : '真实画布中，拖动节点端口即可连线。'}</p></div>}

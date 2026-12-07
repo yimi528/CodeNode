@@ -471,8 +471,7 @@ async function main() {
     /* 无项目时直接显示工作台首页，项目操作在首页可用。 */
     await waitFor(cdp, `!!document.querySelector('.canvas-wrap') && !!document.querySelector('.pp-input')`, 9000, '启动直接显示画布和对话');
     ok('无项目时显示工作台工具栏', await cdp.eval(`!!document.querySelector('.toolbar') && !!document.querySelector('.react-flow')`));
-    const gateBtns = await cdp.eval(`[...document.querySelectorAll('.project-actions button')].map((b) => b.textContent)`);
-    ok(`首页提供打开和新建项目入口（${JSON.stringify(gateBtns)}）`, gateBtns.includes('打开项目') && gateBtns.includes('新建项目'));
+    ok('侧栏提供打开文件夹入口', await cdp.eval(`!!document.querySelector('.project-nav-title button[aria-label="打开文件夹"]')`));
     // 等价于「打开工程」：直接把工程根目录载入画布
     await cdp.eval(`window.__codenodeProject.getState().loadRoot('E:\\\\demo')`);
     await cdp.eval(`window.__codenodeUi.getState().updatePreferences({advancedMode:true,vectorEditorEnabled:true})`);

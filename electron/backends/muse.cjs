@@ -140,7 +140,7 @@ class MuseCodeBackend {
       await this.close();
     }
   }
-  content() { return [...this.messages.values()].join(''); }
+  content() { return [...this.messages.values()].at(-1) || ''; }
   finish(stopReason, detail) {
     if (!this.settle) return;
     const settle = this.settle; this.settle = null;
@@ -183,15 +183,6 @@ class MuseCodeBackend {
       case 'turn/completed': this.turnCompleted(params); return;
       case 'approval/requested': this.approvalRequest(params); return;
       case 'userInput/requested': this.userInputRequest(params); return;
-      case 'session/closed': this.emit({ kind: 'backend_info', info: redact({ muse: 'session closed', reason: params.reason ?? null }) }); return;
-      case 'approval/resolved':
-      case 'approval/updated':
-      case 'userInput/settled':
-      case 'turn/retryScheduled':
-      case 'turn/retracted':
-      case 'turn/unqueued':
-      case 'turn/foregroundCompleted':
-        this.emit({ kind: 'backend_info', info: redact({ method: message.method, ...params }) }); return;
       default: return;
     }
   }
@@ -205,7 +196,7 @@ class MuseCodeBackend {
     if (item.kind === 'agentMessage') {
       if (!done) return;
       const streamed = this.messages.get(item.itemId) || '';
-      const final = String(item.text || '');
+      const final = typeof item.text === 'string' ? item.text : '';
       // `item/delta` already streamed the text; only append what is genuinely new
       // so a completed item never duplicates the visible answer.
       if (final.startsWith(streamed)) { if (final.length > streamed.length) this.appendContent(item.itemId, final.slice(streamed.length)); }
@@ -214,7 +205,7 @@ class MuseCodeBackend {
     }
     if (item.kind === 'toolCall' || item.kind === 'userShell') {
       const name = item.tool || item.commandText || item.kind;
-      if (!done) { this.emit({ kind: 'tool', toolCalls: [{ name, callId: item.callId || item.itemId, args: redact(parseArgs(item.args)), result: null, ok: null }] }); return; }
+      if (!done) { this.emit({ kind: 'tool', toolCalls: [{ name, kind: item.kind === 'userShell' ? 'execute' : undefined, callId: item.callId || item.itemId, args: redact(parseArgs(item.args)), result: null, ok: null }] }); return; }
       const record = { name, callId: item.callId || item.itemId, ok: item.status === 'completed',
         args: redact(parseArgs(item.args)),
         data: { content: redact([textContent(item.visibleOutput || item.failureReason || '')]), status: item.status,
@@ -224,12 +215,11 @@ class MuseCodeBackend {
       if (item.patchSummary) this.emit({ kind: 'backend_info', info: redact({ patchSummary: item.patchSummary, patchRef: item.patchRef ?? null }) });
       return;
     }
-    if (done) this.emit({ kind: 'backend_info', info: redact({ museItem: item.kind, status: item.status, summary: item.finalSummary ?? item.text ?? null }) });
   }
   itemDelta(params) {
     const item = this.items.get(params.itemId);
     const field = params.field || 'text';
-    const delta = String(params.delta ?? '');
+    const delta = typeof params.delta === 'string' ? params.delta : '';
     if (!delta) return;
     if (item?.kind === 'agentMessage' && field === 'text') { this.appendContent(params.itemId, delta); return; }
     if (item?.kind === 'reasoning') { this.reasoning += delta; this.emit({ kind: 'reasoning', text: delta }); return; }
@@ -237,11 +227,13 @@ class MuseCodeBackend {
       if (field === 'output') this.emit({ kind: 'backend_content', source: 'tool', callId: item.callId || item.itemId, content: textContent(delta) });
       return;
     }
-    this.emit({ kind: 'backend_info', info: redact({ method: 'item/delta', itemKind: item?.kind ?? null, field, delta: delta.slice(0, 2000) }) });
   }
   appendContent(itemId, text) {
     if (!text) return;
+    const fresh = !this.messages.has(itemId);
+    if (fresh && this.messages.size) this.emit({ kind: 'content_reset', reason: 'next_assistant_message' });
     this.messages.set(itemId, (this.messages.get(itemId) || '') + text);
+    if (!fresh && [...this.messages.keys()].at(-1) !== itemId) return;
     this.emit({ kind: 'content', text });
   }
   turnCompleted(params) {

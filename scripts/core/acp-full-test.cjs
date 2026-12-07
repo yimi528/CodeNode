@@ -31,6 +31,16 @@ async function main() {
   assert.equal(initialized.clientCapabilities.fs.readTextFile, true); assert.equal(initialized.clientCapabilities.terminal, true);
   const controls = fs.readFileSync(path.join(root, 'controls.jsonl'), 'utf8'); assert.match(controls, /authenticate/); assert.match(controls, /set_mode/); assert.match(controls, /"value":true/); assert.match(controls, /"value":"m2"/);
   assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'prompt.json'), 'utf8')).prompt.length, 4);
+  for (const [requested, expected] of [['', 'm1'], ['m2', 'm2']]) {
+    const agent = new AcpBackend({ ...settings, model: requested });
+    const chunks = [];
+    let reportedModel = '';
+    const reply = await agent.run({ projectRoot: root, prompt: '你是什么模型？',
+      onSession: value => { reportedModel = value.model; }, onDelta: event => { if (event.kind === 'content') chunks.push(event.text); } });
+    assert.equal(reportedModel, expected);
+    assert.equal(reply.content, '当前会话使用的模型是 ' + expected + '。');
+    assert.equal(chunks.join(''), reply.content);
+  }
   assert.throws(() => promptContent({ attachments: [{ dataUrl: 'data:audio/wav;base64,aGk=' }] }, '', {}), /audio/);
   assert.throws(() => contentBlock({ type: 'image', mimeType: 'image/svg+xml', data: 'aGk=' }), /无效/);
   assert.throws(() => settingsLib.normalize({ ...settings, acp: { mcpServers: [{ name: 'x', command: 'node', args: [], env: [{ name: 'API_KEY', value: 'secret' }] }] } }), /凭据/);
@@ -72,8 +82,22 @@ async function main() {
     assert.equal(JSON.parse(forbidden.content[0].text).data.code, 'PERMISSION_DENIED');
   } finally { await bridge.close(); }
   await assert.rejects(fetch(endpoint, { method: 'POST', headers: { Authorization: 'Bearer ' + environment.CODENODE_MCP_TOKEN }, body: '{}' }), /fetch failed/, 'MCP run capability is revoked on close');
+  const canvasOnly = await require('../../electron/backends/acpMcp.cjs').createToolBridge(scopedRegistry, context, () => {}, ['workbench_edit']);
+  try {
+    const env = Object.fromEntries(canvasOnly.descriptor.env.map(x => [x.name, x.value]));
+    /** @returns {Promise<{result:{tools:unknown[]},error:{code:number}}>} */
+    const request = async (method, params) => /** @type {Promise<{result:{tools:unknown[]},error:{code:number}}>} */ ((await fetch(env.CODENODE_MCP_ENDPOINT, { method:'POST',
+      headers:{ Authorization:'Bearer '+env.CODENODE_MCP_TOKEN }, body:JSON.stringify({jsonrpc:'2.0', id:1, method, params}) })).json());
+    assert.deepEqual((await request('tools/list', {})).result.tools, []);
+    assert.equal((await request('tools/call', {name:'list_files',arguments:{kind:'glob',pattern:'*'}})).error.code,-32602);
+  } finally { await canvasOnly.close(); }
   const owner = { cwd: root, sessionId: 'unit', settings, stopping: false, deps: {}, emit() {}, input: { confirm: async () => true } };
   const client = new AcpClient(owner);
+  owner.input.acpPermissionDecision = false;
+  owner.input.confirm = async () => { throw new Error('unexpected chat permission card'); };
+  await assert.rejects(client.handle('fs/write_text_file', {sessionId:'unit',path:path.join(root,'output.txt'),content:'overwrite'}), /本轮权限/);
+  await assert.rejects(client.handle('terminal/create', {sessionId:'unit',command:process.execPath,args:[]}), /本轮权限/);
+  delete owner.input.acpPermissionDecision;
   owner.input.confirm = async () => { fs.writeFileSync(path.join(root, 'output.txt'), 'changed during approval'); return true; };
   await assert.rejects(client.handle('fs/write_text_file', { sessionId: 'unit', path: path.join(root, 'output.txt'), content: 'overwrite' }), /版本已变化/);
   assert.equal(fs.readFileSync(path.join(root, 'output.txt'), 'utf8'), 'changed during approval');

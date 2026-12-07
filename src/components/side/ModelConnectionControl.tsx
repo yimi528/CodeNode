@@ -1,3 +1,4 @@
+import { currentConversation, currentChatSession } from '../../lib/conversationThreads';
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import backendConfig from '../../../config/agent.backends.json';
@@ -21,8 +22,8 @@ export default function ModelConnectionControl({ label, backend, busy, children 
   const trigger = useRef<HTMLButtonElement>(null);
   const root = useProjectStore(s => s.root);
   const projectFile = useProjectStore(s => s.projectFile);
-  const conversationId = useSessionStore(s => s.memoryConversationId);
-  const sessionId = useSessionStore(s => s.activeId);
+  const conversationId = useSessionStore(currentConversation);
+  const sessionId = useSessionStore(currentChatSession);
   const managerOpen = useUiStore(s => s.modelManagerOpen);
   useEffect(() => { if (managerOpen) setHost(null); }, [managerOpen]);
   const close = () => { setHost(null); trigger.current?.focus(); };
@@ -33,7 +34,7 @@ export default function ModelConnectionControl({ label, backend, busy, children 
     try {
       const config = await api.agentConfig(root, sessionId, conversationId);
       const current = useProjectStore.getState();
-      if (current.root !== root || current.projectFile !== projectFile || useSessionStore.getState().memoryConversationId !== conversationId) {
+      if (current.root !== root || current.projectFile !== projectFile || currentConversation(useSessionStore.getState()) !== conversationId) {
         throw new Error('对话已切换，请在当前对话中选择连接');
       }
       const profile = config.backend?.profiles?.builtin || backendConfig.defaults as AgentBackendSettings;

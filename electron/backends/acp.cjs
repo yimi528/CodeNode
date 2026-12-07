@@ -11,11 +11,30 @@ function requiresOpenClawMcpArray(error) {
   const detail = JSON.stringify(error.data || {});
   return /mcpServers/.test(detail) && /expected array,\s*received undefined/i.test(detail);
 }
+
+function sessionModel(info) {
+  const option = info.configOptions?.find(item => item.category === 'model' || item.id === 'model');
+  const value = option?.currentValue ?? info.models?.currentModelId;
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+function modelAnswer(model) {
+  if (!model) return '当前 Agent 没有报告具体的模型标识。';
+  if (/^(auto|default|automatic)$/i.test(model)) return '当前会话的模型设置为 ' + model + '，Agent 没有报告具体的模型标识。';
+  return '当前会话使用的模型是 ' + model + '。';
+}
+
+function isModelQuestion(text) {
+  const question = text.trim().replace(/[?？。.!！]+$/u, '').trim();
+  return /^(?:请问[，, ]*)?(?:你|你们|当前会话|这个会话)?(?:现在|当前|正在|这次|本轮)?(?:正在)?(?:使用的?|用的?|调用的?)?(?:是)?(?:什么|哪个|哪种|哪款)(?:大语言|大)?模型(?:呀|啊|呢)?$/u.test(question)
+    || /^(?:你|当前会话|这个会话)(?:当前|现在)?(?:使用|用)?的?模型(?:名称|版本|标识|型号)?是(?:什么|哪个)(?:呀|啊|呢)?$/u.test(question)
+    || /^(?:what|which) model (?:are you(?: using| running)?|is this(?: session)? using)$/i.test(question);
+}
 class AcpBackend {
   constructor(settings, deps = {}) {
     this.settings = settings; this.deps = deps; this.rpc = null; this.listener = (delta) => {};
     this.sessionId = null; this.settle = null; this.timer = undefined; this.stopping = false;
-    this.capabilityInfo = null; this.messages = new Map(); this.tools = new Map(); this.toolCalls = [];
+    this.capabilityInfo = null; this.replyId = null; this.replyText = ''; this.afterTool = false; this.tools = new Map(); this.toolCalls = [];
     this.diffText = ''; this.cwd = null;
     // Agents without ACP permission requests cannot be constrained by the
     // read-only/approval policy; the limitation is reported instead of faked.
@@ -71,7 +90,7 @@ class AcpBackend {
     this.rpc.on('request', message => { void this.dispatch(message); });
     this.rpc.on('disconnect', error => this.fail(error));
     const result = await this.rpc.request('initialize', { protocolVersion: 1,
-      clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: true, elicitation: { form: {} }, session: { configOptions: { boolean: {} } } },
+      clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: true, elicitation: { form: {} }, session: { notices: {}, configOptions: { boolean: {} } } },
       clientInfo: { name: 'codenode', title: 'CodeNode', version: require('../../package.json').version } });
     if (result.protocolVersion !== 1) throw new Error('Agent ACP 协议版本不兼容：' + result.protocolVersion);
     this.capabilityInfo = result.agentCapabilities || {};
@@ -96,7 +115,7 @@ class AcpBackend {
   }
   async run(input) {
     if(input.onDelta)this.events(input.onDelta);
-    this.input = input; this.cwd = input.projectRoot; this.sessionId = null; this.messages = new Map(); this.tools = new Map(); this.toolCalls = []; this.diffText = ''; this.stopping = false;
+    this.input = input; this.cwd = input.projectRoot; this.sessionId = null; this.replyId = null; this.replyText = ''; this.afterTool = false; this.tools = new Map(); this.toolCalls = []; this.diffText = ''; this.stopping = false;
     this.reasoning = ''; this.usage = null; this.sessionInfo = {};
     const abort = () => { void this.interrupt(); };
     let promptDispatched = false;
@@ -107,7 +126,13 @@ class AcpBackend {
       const permission = this.permissionWarning();
       if (permission) this.emit({ kind: 'backend_info', info: permission });
       if (this.settings.acp?.authMethodId) await this.control('authenticate', { methodId: this.settings.acp.authMethodId });
-      if (input.toolRegistry && input.toolContext && this.settings.acp?.codeNodeTools === true) this.bridge = await require('./acpMcp.cjs').createToolBridge(input.toolRegistry, input.toolContext, delta => this.emit(delta));
+      const fullBridge = this.settings.acp?.codeNodeTools === true;
+      const canvasBridge = this.settings.backend === 'codex' && input.document?.root &&
+        this.settings.acp?.codeNodeTools == null && !input.toolContext?.readOnly();
+      if (input.toolRegistry && input.toolContext && (fullBridge || canvasBridge)) {
+        this.bridge = await require('./acpMcp.cjs').createToolBridge(input.toolRegistry, input.toolContext,
+          delta => this.emit(delta), fullBridge ? null : ['get_workbench_model', 'workbench_edit']);
+      }
       // Newer OpenClaw ACP bridges reject the mcpServers field entirely.
       const mcpServers = [...(this.settings.acp?.mcpServers || []), ...(this.bridge ? [this.bridge.descriptor] : [])];
       for (const server of mcpServers) if (server.type && !this.capabilityInfo.mcpCapabilities?.[server.type]) throw new Error('Agent 未声明 MCP ' + server.type + ' 能力');
@@ -139,23 +164,43 @@ class AcpBackend {
         this.sessionId = this.sessionInfo.sessionId;
       }
       this.emit({ kind: 'backend_info', info: redact(this.sessionInfo) });
-      if (this.settings.acp?.modeId) await this.control('session/set_mode', { modeId: this.settings.acp.modeId });
-      for (const [configId, value] of Object.entries(this.settings.acp?.configValues || {})) await this.control('session/set_config_option', { configId, value, ...(typeof value === 'boolean' ? { type: 'boolean' } : {}) });
+      await this.configureSessionMode(input.approvalMode);
       if (this.settings.model) {
         const option = this.sessionInfo.configOptions?.find(x => x.category === 'model');
         if (option) await this.control('session/set_config_option', { configId: option.id, value: this.settings.model });
         else await this.control('session/set_model', { modelId: this.settings.model });
       }
+      const model = sessionModel(this.sessionInfo);
       input.onSession?.({ backend: this.settings.backend, protocol: 'acp', protocolVersion: 1,
-        sessionId: this.sessionId, cwd: input.projectRoot, model: this.settings.model || null,
+        sessionId: this.sessionId, cwd: input.projectRoot, model,
         adapterSettings:this.settings,
         permissions: { sandbox: this.settings.sandbox, network: 'agent-managed', enforcement: this.permissionEnforcement } });
       if (this.stopping || input.signal?.aborted) return { content: '', state: 'CANCELLED', aborted: true, stopReason: 'cancelled' };
       const terminal = new Promise(resolve => { this.settle = resolve; });
       this.emit({ kind: 'state', state: 'RUNNING', previous: null, sequence: 0 });
+      const question = String(input.prompt || '');
+      const rebuildingHistory = !resumed && input.history?.some(item => item.role === 'assistant');
+      if (!rebuildingHistory && !input.attachments?.length && !input.acpContent?.length && isModelQuestion(question)) {
+        const answer = modelAnswer(model);
+        this.replyText = answer;
+        this.emit({ kind: 'content', text: answer });
+        this.finish('end_turn');
+        return await terminal;
+      }
       const prior = !resumed && input.history?.length ?
         '此前对话（仅作上下文）：\n' + input.history.map(item => item.role + ': ' + item.content).join('\n') + '\n\n' : '';
-      const text = prior + String(input.prompt || '') + (input.canvasSummary ? '\n\n当前画布上下文：\n' + input.canvasSummary : '');
+      const identity = /模型|\bmodels?\b/i.test(question) && !question.startsWith('/')
+        ? '【本轮 ACP 会话信息】' + modelAnswer(model) + ' 回答模型身份问题时以此为准。\n\n' : '';
+      const workspace = input.document?.root ? [
+        '当前工作区目录：' + input.projectRoot,
+        '交付文件默认保存在这个目录。临时目录的输出不能作为工作区内的交付。',
+        this.settings.sandbox === 'read-only' || input.toolContext?.readOnly()
+          ? '当前权限为只读。需要写入时说明限制，不得声称工作区或画布已更新。'
+          : this.bridge ? '修改当前画布使用 CodeNode 的 workbench_edit，核对结果。另建 .cnode 文件不会更新当前画布。'
+            : '当前未接入 CodeNode 画布工具。遇到画布修改请求时说明限制，不要以另建工程代替修改。',
+      ].join('\n') : '';
+      const text = identity + prior + question + (workspace ? '\n\n' + workspace : '') +
+        (input.canvasSummary ? '\n\n当前画布上下文：\n' + input.canvasSummary : '');
       const prompt = promptContent(input, text, this.capabilityInfo.promptCapabilities || {});
       promptDispatched = true;
       const result = await this.rpc.request('session/prompt', { sessionId: this.sessionId, prompt },
@@ -175,7 +220,7 @@ class AcpBackend {
     }
   }
 
-  content() { return [...this.messages.values()].join(''); }
+  content() { return this.replyText; }
   finish(stopReason) {
     if (!this.settle) return;
     const settle = this.settle; this.settle = null; clearTimeout(this.timer);
@@ -203,6 +248,35 @@ class AcpBackend {
       await this.rpc.respond(message.id, await this.client.handle(message.method, message.params || {}));
     } catch (error) { await this.rpc?.respondError(message.id, typeof error.code === 'number' ? error.code : -32603, String(redact(error.message))).catch(() => {}); }
   }
+  async configureSessionMode(approvalMode) {
+    const { modes, configOptions } = this.sessionInfo;
+    const acp = this.settings.acp;
+    const codex = this.settings.backend === 'codex';
+    const review = codex && approvalMode === 'assist' && this.settings.sandbox === 'workspace-write';
+    const explicit = codex && (review || approvalMode === 'request');
+    const preset = review ? 'agent' : this.settings.sandbox;
+    const modeConfig = configOptions?.find(item => item.id === 'mode');
+    const choices = modeConfig?.options?.flatMap(item => item.options || [item]) || [];
+    const advertised = modes?.availableModes?.some(item => item.id === preset);
+    const configurable = choices.some(item => item.value === preset);
+    if (review && !advertised && !configurable) {
+      throw new Error('当前 Codex ACP 版本未提供自动审核模式，请更新 codex-acp 后再使用「帮我批准」');
+    }
+    // The Codex adapter's "agent" preset runs its reviewer with workspaceWrite.
+    // Apply per-turn selection after session/new or load, ahead of saved presets.
+    const modeId = (!explicit && acp?.modeId) || (codex && (advertised || configurable) ? preset : undefined);
+    if (modeId && modes?.availableModes?.some(item => item.id === modeId)) {
+      if (modes.currentModeId !== modeId) await this.control('session/set_mode', { modeId });
+    } else if (modeId && choices.some(item => item.value === modeId)) {
+      if (modeConfig.currentValue !== modeId) await this.control('session/set_config_option', { configId:'mode', value:modeId });
+    } else if (modeId) {
+      throw new Error('Agent 未提供该模式：' + modeId);
+    }
+    for (const [configId, value] of Object.entries(acp?.configValues || {})) {
+      if (explicit && configId === 'mode') continue;
+      await this.control('session/set_config_option', { configId, value, ...(typeof value === 'boolean' ? { type: 'boolean' } : {}) });
+    }
+  }
   async control(method, params = {}) {
     const allowed = ['authenticate', 'logout', 'session/set_mode', 'session/set_model', 'session/set_config_option', 'session/list', 'session/delete', 'session/close'];
     if (!allowed.includes(method)) throw new Error('不支持的 ACP 控制方法');
@@ -225,6 +299,7 @@ class AcpBackend {
     }
     const result = await this.rpc.request(method, { ...params, ...(method.startsWith('session/') && method !== 'session/list' ? { sessionId: params.sessionId || this.sessionId } : {}) });
     if (result.configOptions) this.sessionInfo.configOptions = result.configOptions;
+    if (method === 'session/set_model') this.sessionInfo.models.currentModelId = params.modelId;
     this.emit({ kind: 'backend_info', info: redact(result) });
     return result;
   }
@@ -238,12 +313,26 @@ class AcpBackend {
         let block; try { block = contentBlock(update.content); } catch (error) { this.emit({ kind: 'backend_info', info: { error: error.message } }); return; }
         if (update.sessionUpdate === 'agent_thought_chunk' && block.type === 'text') { this.reasoning += block.text; this.emit({ kind: 'reasoning', text: block.text }); return; }
         if (update.sessionUpdate !== 'agent_message_chunk' || block.type !== 'text') { this.emit({ kind: 'backend_content', source: update.sessionUpdate, content: block }); return; }
-        const id = update.messageId || 'assistant'; this.messages.set(id, (this.messages.get(id) || '') + update.content.text);
+        // Older codex-acp bridges wrap CLI notices as standalone, unlabelled text.
+        if (this.settings.backend === 'codex' && !update.messageId && /^(?:Config warning:|Warning: Codex is ignoring\b)/i.test(block.text)) {
+          console.warn('[Codex ACP]', redact(block.text));
+          return;
+        }
+        if (!block.text) return;
+        const id = update.messageId || 'assistant';
+        if (this.replyText && (this.replyId !== id || this.afterTool)) {
+          this.replyText = '';
+          this.emit({ kind: 'content_reset', reason: 'next_assistant_message' });
+        }
+        this.replyId = id;
+        this.afterTool = false;
+        this.replyText += block.text;
         this.emit({ kind: 'content', text: update.content.text });
       } else if (update.sessionUpdate === 'tool_call') {
+        this.afterTool = true;
         this.tools.set(update.toolCallId, update);
         this.emit({ kind: 'tool', toolCalls: [{ name: update.name || update.title || 'agent_tool', callId: update.toolCallId,
-          args: redact(update.rawInput), result: null, ok: null }] });
+          kind: update.kind, args: redact(update.rawInput), result: null, ok: null }] });
         this.toolContent(update);
       } else if (update.sessionUpdate === 'tool_call_update') {
         const previous = this.tools.get(update.toolCallId) || {};
@@ -257,12 +346,15 @@ class AcpBackend {
       } else if (update.sessionUpdate === 'plan') {
         this.emit({ kind: 'plan', items: (update.entries || []).map(x => ({ step: x.content, status: x.status, priority: x.priority })) });
       } else {
-        if (update.sessionUpdate === 'usage_update') this.usage = redact(update);
+        if (update.sessionUpdate === 'usage_update') {
+          this.usage = redact(update);
+          this.emit({ kind: 'backend_info', info: this.usage });
+        }
+        if (update.sessionUpdate === 'notice') console.warn('[ACP notice]', redact(update.title), redact(update.description || ''));
         if (update.sessionUpdate === 'config_option_update') this.sessionInfo.configOptions = update.configOptions;
         if (update.sessionUpdate === 'current_mode_update' && this.sessionInfo.modes) this.sessionInfo.modes.currentModeId = update.currentModeId;
-        this.emit({ kind: 'backend_info', info: redact(update) });
       }
-    } else if (message.method === 'session/info_update') this.emit({ kind: 'backend_info', info: redact(p) });
+    }
   }
   toolContent(update) {
     const diffs = [];
@@ -284,6 +376,13 @@ class AcpBackend {
       option = p.options?.find(item => item.kind === 'reject_once' || item.kind === 'reject_always');
       if (!option) return this.rpc.respond(message.id, { outcome: { outcome: 'cancelled' } });
       this.emit({kind:'backend_approval',phase:'denied',accepted:false});
+    } else if (typeof this.input.acpPermissionDecision === 'boolean') {
+      // The desktop host resolves opaque protocol escalation without opening a
+      // second permission UI. Never persist a grant or grant after cancellation.
+      const allowed = this.input.acpPermissionDecision && !this.stopping && !this.input.signal?.aborted;
+      option = p.options?.find(item => item.kind === (allowed ? 'allow_once' : 'reject_once'));
+      const accepted = option?.kind === 'allow_once';
+      this.emit({ kind:'backend_approval', phase:accepted?'resolved':'denied', accepted });
     } else if (!this.stopping) {
       this.emit({ kind: 'backend_approval', phase: 'requested' });
       const accepted = await this.input.confirm?.('HIGH', this.settings.backend + ' ACP 权限请求',

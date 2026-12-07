@@ -1,0 +1,47 @@
+.conversation-right .conversation-head { justify-content: flex-end; }
+.project-chat-actions { display: flex; align-items: center; margin: 5px 4px 10px; anchor-name: --conversation-create; }
+.glass-theme .project-chat-actions button { color: var(--glass-text); background: transparent; border: 0; cursor: pointer; }
+.project-chat-actions .thread-create { flex: 1; display: flex; gap: 8px; align-items: center; justify-content: flex-start; text-align: left; padding: 7px 6px; font: inherit; font-size: 13px; }
+.project-chat-actions .thread-options-trigger { padding: 6px; display: grid; place-items: center; }
+.thread-options-trigger svg { transform: rotate(90deg); width: 14px; }
+.project-chat-actions button:hover, .project-chat-list button:hover { background: var(--glass-control); border-radius: 6px; }
+.project-chat-list { display: grid; margin: 3px 2px 8px 15px; padding-left: 5px; border-left: 1px solid var(--glass-border); }
+.glass-theme .project-chat-list button { min-width: 0; padding: 5px 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; border: 0; border-radius: 6px; color: var(--glass-muted); background: transparent; font: inherit; font-size: 12px; cursor: pointer; }
+.glass-theme .project-chat-list button[aria-current="page"] { background: var(--glass-control); color: var(--glass-text); }
+.thread-create-options {
+  position: fixed; position-anchor: --conversation-create; inset: auto; top: anchor(bottom); left: anchor(left);
+  margin: 4px 0 0; padding: 4px; min-width: 136px; border-radius: 9px; color: var(--glass-text);
+  border: 1px solid var(--glass-border); background: var(--glass-surface); backdrop-filter: blur(20px);
+  box-shadow: 0 5px 18px #0003;
+}
+.thread-create-options button {
+  display: block; width: 100%; border: 0; border-radius: 5px; background: transparent;
+  padding: 7px 10px; color: inherit; text-align: left; font: inherit; font-size: 13px; cursor: pointer;
+}
+.thread-create-options button:is(:hover,:focus-visible) { background: var(--glass-control); }
+.handoff-card {
+  flex: none; margin: 0 3px 6px; padding: 8px 12px; max-height: 30vh; overflow: auto;
+  background: var(--glass-control); border-radius: 8px; color: var(--glass-text); font-size: 12px;
+}
+.handoff-card summary { cursor: pointer; font-weight: 600; }
+.handoff-card label { display: grid; gap: 2px; margin-top: 7px; color: var(--glass-muted); font-size: 11px; }
+.handoff-card textarea {
+  box-sizing: border-box; width: 100%; field-sizing: content; min-height: 1.6em; resize: none;
+  color: var(--glass-text); background: transparent; border: 0; border-radius: 3px;
+  font: inherit; font-size: 13px; line-height: 1.5; padding: 0 2px;
+}
+.handoff-card textarea:focus-visible { background: var(--glass-surface); outline: 1px solid var(--glass-border); }
+
+.project-chat-actions .thread-create svg { width: 16px; height: 16px; }
+.workspace-content:has(.conversation-right[data-drafting]) > .workspace-canvas { display: none; }
+.workspace-main .workspace-content .conversation-right[data-drafting] {
+  position: relative; inset: auto; flex: 1 1 auto; width: 100%; min-width: 0;
+  margin: 0; padding-inline: clamp(16px, 4vw, 56px);
+}
+.conversation-right[data-drafting] .conversation-resize { display: none; }
+.conversation-right[data-drafting] .composer-dock { width: min(100%, 720px); margin-inline: auto; }
+
+.project-chat-row { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; }
+.project-chat-row .chat-archive-action { opacity: 0; }
+.project-chat-row:is(:hover,:focus-within) .chat-archive-action { opacity: 1; }
+.archive-origin { display: block; color: var(--glass-muted); }

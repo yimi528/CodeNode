@@ -6,7 +6,7 @@
 .overview-brief p { margin: 0; color: var(--glass-muted); font-size: 12px; }
 .overview-heading-row > button { display: grid; place-items: center; flex: none; padding: 0; color: inherit; border-radius: 7px; }
 .overview-refresh { width: 28px; height: 30px; background: transparent; border: 0; }
-.overview-create { width: 30px; height: 30px; margin-inline-start: auto; border: 1px solid var(--glass-border); background: var(--glass-control); }
+.overview-heading-row > .overview-create { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; padding: 0 10px; white-space: nowrap; height: 30px; margin-inline-start: auto; border: 1px solid var(--glass-border); background: var(--glass-control); }
 .overview-heading-row > button:hover:not(:disabled) { background: var(--glass-surface); }
 .overview-attention { margin-top: 12px; }
 .overview-attention summary { width: fit-content; color: var(--glass-muted); font-size: 12px; cursor: pointer; }
@@ -34,16 +34,68 @@
 .overview-editor-scroll { padding: 14px 16px; }
 .overview-goal-editor .goal-control-panel { margin: 0; padding: 0; border: 0; background: transparent; }
 .overview-goal-editor .goal-control-body { max-height: none; overflow: visible; padding: 0; }
-.overview-create-panel { margin: 0; }
+
 .overview-goal-editor .overview-goal-name { box-sizing: border-box; flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid var(--glass-border); border-radius: 6px; background: var(--glass-control); color: var(--glass-text); font: inherit; font-size: 14px; }
 .overview-goal-name-form { display: flex; flex: 1; min-width: 0; gap: 6px; }
 .overview-goal-editor header button { flex: none; white-space: nowrap; }
-.overview-goal-editor .overview-editor-scroll.goal-create-form { padding: 14px 16px; }
-.overview-create-panel textarea { resize: vertical; overflow-wrap: anywhere; }
-.goal-overview .goal-create-advanced > :is(textarea, input) {
+.overview-create-panel {
+  container-type: inline-size;
+  margin: 0;
+  border-radius: 16px;
+  background: var(--glass-sheet);
+  box-shadow: 0 3px 14px color-mix(in srgb, var(--glass-text) 6%, transparent);
+}
+.draft-fields { padding: 22px 24px 16px; }
+.draft-fields label { display: block; min-width: 0; margin: 0; color: var(--glass-text); font-size: 13px; font-weight: 550; }
+.draft-fields small { margin-inline-start: 4px; color: var(--glass-muted); font-size: 11px; font-weight: 400; }
+.draft-fields :is(input, textarea) {
   display: block;
+  box-sizing: border-box;
   width: 100%;
   margin-top: 8px;
+  padding: 9px 11px;
+  border: 1px solid var(--glass-border);
+  border-radius: 8px;
+  background: var(--glass-surface);
+  color: var(--glass-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.draft-fields textarea { resize: vertical; }
+.draft-fields .draft-title input {
+  margin: 2px 0 20px;
+  padding: 4px 0 6px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 22px;
+  font-weight: 600;
+}
+.draft-fields :is(input, textarea):focus-visible { outline: 2px solid var(--glass-accent); outline-offset: 1px; }
+.draft-fields .draft-title input:focus-visible { outline: none; box-shadow: inset 0 -1px var(--glass-accent); }
+.draft-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.draft-fields .goal-create-advanced { margin-top: 16px; }
+.draft-fields .goal-create-advanced[open] { display: block; }
+.draft-fields summary { width: fit-content; margin: 0; padding: 4px 0; color: var(--glass-muted); }
+.draft-fields details .draft-columns { margin-top: 10px; }
+.draft-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 24px;
+  border-top: 1px solid var(--glass-border);
+}
+.draft-actions button { border: 0; border-radius: 8px; padding: 7px 14px; background: transparent; color: var(--glass-muted); font: inherit; font-size: 13px; cursor: pointer; }
+.draft-actions button:hover { background: var(--glass-control); }
+.draft-actions .goal-create-submit { background: var(--glass-accent); color: var(--glass-sheet); font-weight: 600; }
+.draft-actions .goal-create-submit:hover:enabled { opacity: .88; }
+.draft-actions button:disabled { background: var(--glass-control); color: var(--glass-muted); opacity: .7; cursor: default; }
+@container (max-width: 470px) {
+  .draft-columns { grid-template-columns: 1fr; }
+  .draft-fields { padding: 18px 16px 12px; }
+  .draft-actions { padding-inline: 16px; }
 }
 
 .goal-overview button:focus-visible { outline: 2px solid var(--glass-accent); outline-offset: -2px; }

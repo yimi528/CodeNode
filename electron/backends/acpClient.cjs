@@ -21,6 +21,12 @@ class AcpClient {
   async approve(what, detail) {
     const o = this.owner;
     if (o.stopping || o.input?.signal?.aborted || o.settings.sandbox === 'read-only') throw denied('当前会话只读或已取消');
+    if (typeof o.input?.acpPermissionDecision === 'boolean') {
+      const accepted = o.input.acpPermissionDecision;
+      o.emit({ kind:'backend_approval', phase:accepted?'resolved':'denied', accepted });
+      if (!accepted) throw denied('本轮权限不允许此操作');
+      return;
+    }
     o.emit({ kind: 'backend_approval', phase: 'requested' });
     let ok = false;
     try { ok = !!(await o.input?.confirm?.('HIGH', what, detail)); }

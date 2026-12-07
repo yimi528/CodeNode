@@ -26,8 +26,19 @@ export default function PluginWorkspace() {
           </button>
         ))}
       </nav>
-      <h3>已接入</h3>
-      <div className="plugin-installed-navigation">{installed.length?installed.map(item=><button key={item.kind+'-'+item.name} aria-current={selected===item.name?'true':undefined} title={item.name} onClick={()=>{setPluginView(/^(skill|skills)$/i.test(item.kind)?'skills':'project');setSelected(item.name)}}><MarketIcon name={/^(skill|skills)$/i.test(item.kind) ? 'skills' : 'tools'}/><span>{item.name}</span></button>):<p>暂无项目扩展</p>}</div>
+      {installed.length > 0 && (
+        <nav className="plugin-installed-navigation" aria-label="项目扩展">
+          {installed.map(item => {
+            const isSkill = /^(skill|skills)$/i.test(item.kind);
+            return (
+              <button key={item.kind+'-'+item.name} aria-current={selected===item.name?'true':undefined} title={item.name}
+                onClick={() => { setPluginView(isSkill ? 'skills' : 'project'); setSelected(item.name); }}>
+                <MarketIcon name={isSkill ? 'skills' : 'tools'}/><span>{item.name}</span>
+              </button>
+            );
+          })}
+        </nav>
+      )}
     </aside>}
     <main className="plugin-page" aria-label={pluginView==='skills'?'技能页面':'插件页面'}><div className="plugin-page-content"><ExtensionsPanel key={root} view={pluginView==='plugins'?'market':pluginView==='project'?'plugins':'skills'} selectedName={selected} onItemsChange={setItems}/></div></main>
   </section>;

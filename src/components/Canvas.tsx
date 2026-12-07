@@ -18,6 +18,7 @@ import { projectPlanOnCanvas } from '../lib/planCanvas';
 import { useCanvasPlan } from '../lib/useCanvasPlan';
 import { readMaterial } from '../lib/materialFile';
 import { newNodeId } from '../lib/nodePlacement';
+import { NodeCaptions } from '../nodes/NodeCaptions';
 import { nodeTypes } from '../nodes';
 import { edgeTypes } from '../edges';
 import { childIdsOf, computeChildren, parentIdOf, isDescendantOf } from '../lib/flow';
@@ -145,6 +146,7 @@ export default function Canvas() {
   const [minimap, setMinimap] = useState(false);
   const [links, setLinks] = useState(true);
   const [snap, setSnap] = useState(false);
+  const singleSelection = useGraphStore(s => s.selectedIds.length === 1);
   const panning = spacePressed || hand;
   const nodes = useGraphStore((s) => s.nodes);
   const edges = useGraphStore((s) => s.edges);
@@ -299,13 +301,14 @@ export default function Canvas() {
         const owner = useSessionStore.getState().activeId;
         for (const [i, file] of files.entries()) {
           try {
-            const material = await readMaterial(file);
+            const material = await readMaterial(file, useProjectStore.getState().root);
             if (owner !== useSessionStore.getState().activeId) return;
             useGraphStore.getState().addNode({ id: newNodeId(material.type), type: material.type,
               position: { x: position.x + 28 * i, y: position.y + 40 * i }, data: { status: 'pending', ...material.data } });
           } catch (error) { useUiStore.getState().setToast(String(error)); }
         }
       }}
+      data-single-selection={singleSelection || undefined}
       data-pan-tool={panning || undefined}
       onMouseDown={(e) => {
         if (!panning && links && e.button === 2 && e.ctrlKey && !(e.target instanceof Element && e.target.closest('.canvas-actions, .canvas-quick-actions, .canvas-minimap'))) {
@@ -382,7 +385,8 @@ export default function Canvas() {
         onEdgesChange={onEdgesChange as (changes: EdgeChange[]) => void}
         onConnect={onConnect as (conn: Connection) => void}
         panOnDrag={panning ? true : [1]}
-        panOnScroll={spacePressed}
+        panOnScroll
+        panOnScrollSpeed={1}
         panActivationKeyCode={null}
         selectionOnDrag={!panning}
         selectionKeyCode={panning ? null : 'Shift'}
@@ -480,7 +484,7 @@ export default function Canvas() {
         // 而且它会与「写回 selected 标志」形成 [] → [x] → [] 的往复更新环。
         // 选中改由 onNodeClick / onPaneClick（事件期，非渲染期）同步。
         onNodeClick={(e, node: Node) => {
-          if (panning || planCanvas.previewIds.has(node.id)) return;
+          if (spacePressed || planCanvas.previewIds.has(node.id)) return;
           const target=e.target as HTMLElement;
           // Inner editing has its own selection and key handler; Ctrl-click must not deselect its owner.
           if(target.closest?.('.vs-scope'))return;
@@ -499,6 +503,12 @@ export default function Canvas() {
             st.setSelectedIds(cur.includes(node.id) ? cur.filter((id) => id !== node.id) : [...cur, node.id]);
           } else {
             useGraphStore.getState().setSelectedIds([node.id]);
+            if (!target.closest?.('input,textarea,select,button,a[href],.react-flow__handle,[contenteditable="true"]')) {
+              requestAnimationFrame(() => {
+                if (useGraphStore.getState().selectedId === node.id)
+                  canvasRef.current?.querySelector<HTMLTextAreaElement>('.node-editor textarea')?.focus({ preventScroll: true });
+              });
+            }
           }
         }}
         onNodeDoubleClick={(event, node) => {
@@ -510,7 +520,7 @@ export default function Canvas() {
         }}
         onPaneClick={() => {
           closeAddMenu();
-          if (!panning) useGraphStore.getState().setSelectedIds([]);
+          if (!spacePressed) useGraphStore.getState().setSelectedIds([]);
         }}
         fitView
         // React Flow 默认 minZoom=0.5。现在画布左右被一级侧栏与对话面板占掉，稍宽的流程
@@ -523,6 +533,7 @@ export default function Canvas() {
           animated: false,
         }}
       >
+        <NodeCaptions nodes={visibleNodes} />
       </ReactFlow>
       <CanvasActions minimap={minimap} links={links} snap={snap} hasPlanNodes={hasPlanNodes}
         toggleMinimap={() => setMinimap(active => !active)}

@@ -53,7 +53,7 @@ export const useCheckpointStore = create<{
     const root = get().projectRoot;
     const item: Checkpoint = {
       id: `cp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      label: label?.trim() || '手动检查点',
+      label: label?.trim() || '手动画布快照',
       createdAt: Date.now(),
       projectRoot: root,
       doc: { root: JSON.parse(JSON.stringify(doc)) },

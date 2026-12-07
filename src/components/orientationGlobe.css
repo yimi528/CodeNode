@@ -1,0 +1,9 @@
+.orientation-globe { width:82px;height:82px;display:block;flex:none;user-select:none;pointer-events:none }
+.orientation-globe .globe-surface { fill:var(--replay-sheet);stroke:var(--replay-mark-edge);stroke-width:.85 }
+.orientation-globe .globe-grid { fill:none;stroke:var(--replay-mark-edge);stroke-width:.8;opacity:.64 }
+.orientation-globe g circle { fill:var(--workbench-canvas);stroke:var(--replay-rim);stroke-width:.7 }
+.orientation-globe text { font:600 10.5px system-ui,sans-serif;fill:var(--replay-text) }
+.orientation-globe [data-facing="far"] text { fill:var(--replay-muted);font-weight:400 }
+.orientation-globe [data-pole="U"] text { fill:var(--replay-up) }
+
+.orientation-globe [data-pole] { pointer-events:visiblePainted }

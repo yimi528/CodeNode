@@ -14,6 +14,9 @@
   },
   "scripts": {
     "log:add": "node scripts/add-development-log.cjs",
+    "architecture:index": "node electron/architectureIndex.cjs",
+    "test:architecture-index": "node scripts/core/architecture-index-test.cjs && node scripts/core/architecture-workspace-test.cjs",
+    "test:architecture-ui": "node scripts/run-electron.cjs scripts/ui/architecture-stage-test.cjs",
     "test:development-log": "node scripts/core/development-log-test.cjs",
     "test:console-log": "node scripts/core/console-log-test.cjs",
     "test:conversation-branches": "node scripts/core/conversation-branches-test.cjs",
@@ -347,6 +350,10 @@
       "package.json"
     ],
     "asarUnpack": [
+      "electron/architectureIndex.cjs",
+      "electron/architectureWorkspace.cjs",
+      "electron/architecturePython.cjs",
+      "electron/atomicFile.cjs",
       "electron/tools/fsWorker.cjs",
       "electron/tools/fsCore.cjs",
       "electron/tools/impl/pdfText.cjs",
@@ -358,6 +365,7 @@
       "electron/vectorStore/memory.cjs",
       "electron/tools/toolFiles.cjs",
       "node_modules/typescript/**/*",
+      "node_modules/@typescript/old/**/*",
       "node_modules/@typescript/typescript6/**/*"
     ],
     "win": {

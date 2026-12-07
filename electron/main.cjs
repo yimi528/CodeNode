@@ -1,6 +1,9 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu, protocol } = require('electron');
 const path = require('path');
 const fs = require('fs');
+
+const canvasMedia = require('./canvasMedia.cjs');
+protocol.registerSchemesAsPrivileged([{ scheme: canvasMedia.scheme, privileges: { standard: true, secure: true, stream: true, corsEnabled: true } }]);
 
 const APP_ICON = path.join(__dirname, '..', 'build', 'icon.ico');
 const APP_ICON_SOURCE = path.join(__dirname, '..', 'assets', 'branding', 'codenode-icon.png');
@@ -31,6 +34,19 @@ if (process.platform === 'win32') {
   } catch { /* 覆盖失败时保持默认行为 */ }
 })();
 
+// A signed macOS bundle is immutable. Seed the user's editable personality once.
+if (process.platform === 'darwin' && app.isPackaged && !process.env.CODENODE_SOUL_FILE) {
+  const target = path.join(app.getPath('userData'), 'config', 'soul.md');
+  if (!fs.existsSync(target)) {
+    const legacy = require('./soulEvolution.cjs').soulPath();
+    const source = fs.existsSync(legacy) ? legacy : path.join(__dirname, '..', 'config', 'soul.md');
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    try { fs.copyFileSync(source, target, fs.constants.COPYFILE_EXCL); }
+    catch (error) { if (error.code !== 'EEXIST' && error.code !== 'ENOENT') throw error; }
+  }
+  process.env.CODENODE_SOUL_FILE = target;
+}
+
 // Windows 控制台切换为 UTF-8，避免终端面板打印中文乱码
 if (process.platform === 'win32') {
   try {
@@ -52,6 +68,7 @@ const agentIpc = require('./ipc/agent.cjs');
 // IPC 接线区：各域实现在 electron/ipc/*.cjs，依赖显式传入（这里只有 app 相关的 userData 目录）
 // ---------------------------------------------------------------------------
 const ipcContext = { ipcMain, userDataDir: () => app.getPath('userData') };
+require('./ipc/chatArchive.cjs').register(ipcContext);
 require('./ipc/models.cjs').register({ ...ipcContext, agent });
 require('./ipc/metrics.cjs').register({ ...ipcContext, agent, sandbox, runStore });
 const agentRuntime=agentIpc.register(ipcContext);
@@ -105,6 +122,28 @@ ipcMain.handle('app:start-dictation', event => {
   return { ok: false, error: process.platform === 'win32' ? '按 Win + H 开始系统语音输入' : '请使用系统语音输入工具' };
 });
 
+function installApplicationMenu() {
+  const mac = process.platform === 'darwin';
+  const command = (id, label) => ({
+    id, label,
+    click: (_item, win) => win?.webContents?.send('workbench:menu-command', id),
+  });
+  /** @type {Electron.MenuItemConstructorOptions[]} */
+  const items = [];
+  if (mac) items.push({ role: 'appMenu' });
+  items.push(
+    { label: '文件', submenu: [
+      command('save-project', '保存项目'), { type: 'separator' }, { role: mac ? 'close' : 'quit' },
+    ] },
+    { role: 'editMenu' }, { role: 'viewMenu' },
+    { label: '工作台', submenu: [command('terminal', '项目终端'), command('checkpoints', '画布快照')] },
+    { role: 'windowMenu' },
+  );
+  const help = Menu.getApplicationMenu()?.items.find(item => item.role === 'help');
+  if (help?.submenu) items.push({ role: 'help', submenu: help.submenu });
+  Menu.setApplicationMenu(Menu.buildFromTemplate(items));
+}
+
 const WINDOW_FRAME_COLOR = '#222222';
 
 function createWindow() {
@@ -154,10 +193,16 @@ function createWindow() {
     ? win.loadURL(DEV_SERVER_URL)
     : win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
   // ready-to-show 可能只画完空 HTML。等首屏布局与主题提交到合成器后再显示。
-  loaded.then(() => win.webContents.executeJavaScript(
-    'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))'
-  )).catch(error => console.error('[startup]', error)).finally(() => {
-    if (!win.isDestroyed()) win.show();
+  loaded.then(async () => {
+    // macOS can suspend animation frames while the initial window is hidden.
+    const fallback = setTimeout(() => { if (!win.isDestroyed()) win.show(); }, 1200);
+    try {
+      await win.webContents.executeJavaScript(
+        'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))'
+      );
+    } finally { clearTimeout(fallback); }
+  }).catch(error => console.error('[startup]', error)).finally(() => {
+    if (!win.isDestroyed() && !win.isVisible()) win.show();
   });
 
   if (process.env.CODENODE_TEST) {
@@ -513,6 +558,8 @@ if (process.argv.includes('--codenode-selftest')) {
   }).catch((error) => { console.error(error); app.exit(1); });
 } else {
 app.whenReady().then(() => {
+  canvasMedia.register();
+  installApplicationMenu();
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

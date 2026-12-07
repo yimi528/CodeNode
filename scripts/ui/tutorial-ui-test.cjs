@@ -57,6 +57,7 @@ app.whenReady().then(async () => {
     assert.match(await js('document.title'), /CodeNode/);
     assert.equal(await js(`document.querySelectorAll('.canvas-wrap .canvas-ornament').length`), 0);
     assert.equal(await js(`!!document.querySelector('.canvas-wrap .tutorial-brand')`), false);
+    await wait('!document.querySelector(".startup-splash")');
     await shot('empty-canvas');
     const before = await snapshot();
     await click('.global-settings-trigger');
@@ -94,7 +95,7 @@ app.whenReady().then(async () => {
     await click('.canvas-wrap .react-flow__pane');
     await key('A', ['shift']);
     await wait(`!!document.querySelector('.add-menu')`);
-    await clickText('.add-menu-label', '新建任务');
+    await clickText('.add-menu-label', '任务');
     await wait(`window.__codenodeStore.getState().nodes.length===1`);
     assert.equal(await js(`!!document.querySelector('.canvas-tutorial-hint')`), false);
     await js(`document.activeElement?.blur();window.__codenodeStore.getState().setSelectedIds(window.__codenodeStore.getState().nodes.map(n=>n.id))`);

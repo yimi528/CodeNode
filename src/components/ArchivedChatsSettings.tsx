@@ -1,10 +1,23 @@
 import { useEffect,useRef,useState } from 'react';
 import { useSessionStore } from '../store/sessionStore';
 import { useProjectStore } from '../store/projectStore';
+import { restoreConversation } from '../lib/chatArchive';
 import { saveProject } from '../lib/projectActions';
 type DeleteSelection={ids:string[];labels:string[]};
 export default function ArchivedChatsSettings(){
   const {sessions,order,streaming,setArchived,deleteArchivedSessions}=useSessionStore();
+  const [records,setRecords]=useState<ChatArchiveEntry[]>([]);
+  useEffect(()=>{
+    let live=true;
+    window.codenode?.listChatArchive().then(items=>{if(live)setRecords(items)}).catch(e=>{if(live)setError(String(e))});
+    return ()=>{live=false};
+  },[]);
+  const restore = async (key:string) => {
+    setBusy(true);setError('');
+    try {await restoreConversation(key);setRecords(items=>items.filter(r=>r.key!==key));}
+    catch(e){setError(String(e));}
+    finally{setBusy(false);}
+  };
   const [selected,setSelected]=useState<string[]>([]);
   const [pending,setPending]=useState<DeleteSelection|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const projectRoot=useProjectStore(s=>s.root),projectFile=useProjectStore(s=>s.projectFile);
@@ -33,7 +46,12 @@ export default function ArchivedChatsSettings(){
     }else{setSelected(current=>current.filter(id=>!ids.includes(id)));setPending(null);}
     setBusy(false);
   };
-  return <>{!archived.length?<p className="archive-empty">暂无归档聊天</p>:<div className="archive-bulk-toolbar"><label><input ref={all} type="checkbox" aria-label="全选归档聊天" checked={allSelected} disabled={busy||streaming} onChange={event=>setSelected(event.target.checked?[...archived]:[])}/>全选</label><span aria-live="polite">已选 {selected.length} / {archived.length}</span>{selected.length>0&&<button disabled={busy} onClick={()=>setSelected([])}>取消选择</button>}<button className="archive-delete" aria-label="删除选中的归档聊天" disabled={!selected.length||busy||streaming} onClick={()=>ask(selected)}>删除所选（{selected.length}）</button></div>}
+  return <>{records.map(r=><div className="settings-row archived-chat-row" key={r.key}>
+    <div><strong>{r.title}</strong><small className="archive-origin" title={r.projectFile}>{r.root.split(/[\\/]/).pop()} · {new Date(r.archivedAt).toLocaleDateString()}</small></div>
+    <button disabled={streaming||busy} aria-label={'恢复聊天：'+r.title} onClick={()=>void restore(r.key)}>恢复</button>
+  </div>)}
+  {error && !pending && <p role="alert">{error}</p>}
+  {!archived.length?(records.length ? null : <p className="archive-empty">暂无归档聊天</p>):<div className="archive-bulk-toolbar"><label><input ref={all} type="checkbox" aria-label="全选归档聊天" checked={allSelected} disabled={busy||streaming} onChange={event=>setSelected(event.target.checked?[...archived]:[])}/>全选</label><span aria-live="polite">已选 {selected.length} / {archived.length}</span>{selected.length>0&&<button disabled={busy} onClick={()=>setSelected([])}>取消选择</button>}<button className="archive-delete" aria-label="删除选中的归档聊天" disabled={!selected.length||busy||streaming} onClick={()=>ask(selected)}>删除所选（{selected.length}）</button></div>}
   {archived.map(id=><div className="settings-row archived-chat-row" key={id}><label className="archived-chat-choice"><input type="checkbox" aria-label={'选择 '+sessions[id].label} checked={selected.includes(id)} disabled={busy||streaming} onChange={event=>setSelected(current=>event.target.checked?[...current,id]:current.filter(item=>item!==id))}/><span>{sessions[id].label}</span></label><div className="archived-chat-actions"><button disabled={streaming||busy} onClick={()=>{setArchived(id,false);void saveProject()}}>恢复</button><button className="archive-delete" disabled={streaming||busy} aria-label={'删除 '+sessions[id].label} onClick={()=>ask([id])}>删除</button></div></div>)}
   {pending&&<div className="archive-delete-mask"><section className="archive-delete-dialog" role="alertdialog" aria-modal="true" aria-labelledby="archive-delete-title" aria-describedby="archive-delete-description" onKeyDown={event=>{
     if(event.key==='Escape'){event.stopPropagation();if(!busy)setPending(null)}

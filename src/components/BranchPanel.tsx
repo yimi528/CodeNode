@@ -18,7 +18,7 @@ export default function BranchPanel() {
   const capture = ():BranchContextDto => {
     useSessionStore.getState().syncActiveGraph();
     const ss=useSessionStore.getState();
-    return {messages:ss.messages,graph:useGraphStore.getState().getDocument(),sessions:ss.sessions,order:ss.order,activeId:ss.activeId,label:ss.current()?.label,projectFile:useProjectStore.getState().projectFile};
+    return {messages:ss.messages,graph:useGraphStore.getState().getDocument(),sessions:ss.sessions,legacySessions:ss.legacySessions,order:ss.order,activeId:ss.activeId,label:ss.current()?.label,projectFile:useProjectStore.getState().projectFile};
   };
   const refresh = async () => { if(!root)return; const result=await window.codenode!.branchList(root);if(!result.ok||!result.value)throw Error(result.error||'读取失败');setState(result.value); };
   const invoke = async (action:()=>Promise<void>) => { if(sending||busy)return;setBusy(true);setError('');try{await action();}catch(e){setError(e instanceof Error?e.message:String(e));}finally{setBusy(false);} };
@@ -35,8 +35,15 @@ export default function BranchPanel() {
     await useProjectStore.getState().loadRoot(target,id==='main'?context?.projectFile||null:null);
     const ss=useSessionStore.getState();ss.reset();ss.initProject();
     const fresh=useSessionStore.getState();
-    if(context?.activeId&&context.sessions?.[context.activeId])useSessionStore.setState({sessions:context.sessions,order:context.order||Object.keys(context.sessions),activeId:context.activeId,messages:context.messages,streaming:false});
-    else useSessionStore.setState({messages:context?.messages||[],activeId:fresh.activeId});
+    const savedCanvas = context?.activeId ? context.sessions?.[context.activeId] : undefined;
+    if (savedCanvas && context) {
+      fresh.restoreSessions([{ ...savedCanvas, archived: false }], context.messages, savedCanvas.id);
+      useSessionStore.setState({
+        messages: context.messages,
+        legacySessions: [...(context.legacySessions || []),
+          ...Object.values(context.sessions || {}).filter(canvas => canvas.id !== savedCanvas.id)],
+      });
+    } else useSessionStore.setState({messages:context?.messages||[],activeId:fresh.activeId});
     useSessionStore.setState({memoryConversationId:crypto.randomUUID(),memoryTaskEpoch:0});
     useGraphStore.getState().loadDocument(context?.graph||{nodes:[],edges:[]});
     useGoalControlStore.getState().select(null);void useGoalControlStore.getState().refresh(target);

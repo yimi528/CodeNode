@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const {app, BrowserWindow} = require('electron');
+const {app, BrowserWindow, Menu} = require('electron');
 app.disableHardwareAcceleration();
 const project = fs.mkdtempSync(path.join(os.tmpdir(), 'codenode-optional-vector-'));
 const source = path.join(__dirname, '../..');
@@ -54,8 +54,7 @@ app.whenReady().then(async () => {
     // Save while the plugin is disabled; reopening must preserve opaque vector nodes and drawings.
     await js(`window.__codenodeUi.getState().updatePreferences({vectorEditorEnabled:false})`);
     await js(`window.__codenodeProject.getState().setProjectFile(${JSON.stringify(path.join(project,'legacy.cnode'))})`);
-    await wait(`!!document.querySelector('.project-row-menu [data-action="save"]')`,'project save action');
-    await js(`document.querySelector('.project-row-menu [data-action="save"]').click()`);
+    Menu.getApplicationMenu().getMenuItemById('save-project').click(null, win);
     await wait(`localStorage.getItem('codenode.lastProjectFile')===${JSON.stringify(path.join(project,'legacy.cnode'))}`,'project saved');
     win.webContents.reload();
     await wait(`window.__codenodeUi.getState().booted && window.__codenodeProject.getState().projectFile === ${JSON.stringify(path.join(project,'legacy.cnode'))}`,'restore recent project');

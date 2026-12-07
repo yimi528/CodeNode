@@ -1,3 +1,4 @@
+import { CanvasIconButton } from './CanvasIcons';
 import { useEffect, useRef, useState } from 'react';
 import { useGoalControlStore, type GoalItem } from '../store/goalControlStore';
 import { useProjectStore } from '../store/projectStore';
@@ -9,7 +10,7 @@ import { goalAttention } from '../lib/goalAttention';
 import './goalOverview.css';
 
 const stateName: Record<string, string> = { active:'进行中', completed:'已完成', paused:'已暂停', stopped:'已停止', archived:'已归档' };
-const DRAFT_WIDTH = 418;
+const DRAFT_WIDTH = 620;
 const CARD_WIDTH = 260;
 type GoalDraft = { id: string; objective: string; autoPlan: boolean };
 
@@ -118,10 +119,10 @@ export default function GoalOverview() {
     onResize={value => setWidths(current => ({ ...current, [id]: value }))}
   />;
 
-  return <section className="goal-overview" aria-label="目标总览">
+  return <section className="goal-overview" aria-label="项目目标">
     <header className="overview-project-header">
       <div className="overview-heading-row">
-        <button type="button" className="overview-refresh" aria-label="刷新目标总览" title="刷新目标总览" onClick={() => void refresh(root)}>
+        <button type="button" className="overview-refresh" aria-label="刷新项目目标" title="刷新项目目标" onClick={() => void refresh(root)}>
           <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M13 3.8a9 9 0 1 0 7.2 7.2M11.8 7.7a5 5 0 1 0 4.5 4.5M11.2 12.8l7-7" />
             <path d="m17 7 .1-3.2L20.5 1v2.8l2.5.1-3.1 3.2Z" fill="currentColor" strokeWidth="1" />
@@ -129,10 +130,11 @@ export default function GoalOverview() {
         </button>
         <div className="overview-brief">
           <h1>项目目标</h1>
-          <p>跟踪任务进度与验收结果</p>
+          <p>{visible.length ? '打开目标卡片可以规划任务、开始执行或查看验收结果。' : '有一项需要分步完成的工作？新建目标，写下想交付的结果和验收条件。'}</p>
         </div>
         <button ref={addButton} type="button" className="overview-create" aria-label="新建目标" title="新建目标" disabled={!root} onClick={addDraft}>
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true"><path d="M8 2.5v11M2.5 8h11" /></svg>
+          新建目标
         </button>
       </div>
       {attention.length > 0 && <details className="overview-attention">
@@ -213,8 +215,8 @@ export function WorkbenchViewSwitcher({ hasProject }: { hasProject: boolean }) {
    ui.updatePreferences({ workbenchView: view });
  };
  return <nav className="workbench-view-switch" aria-label="工作台视图">
-   <button type="button" disabled={!hasProject} aria-current={hasProject && !editing && !replay && workbenchView === 'overview' ? 'page' : undefined} aria-label="切换到总览" onClick={() => selectView('overview')}>总览</button>
-   <button type="button" aria-current={!hasProject || (!editing && !replay && workbenchView === 'conversation') ? 'page' : undefined} aria-label="切换到画布" onClick={() => selectView('conversation')}>画布</button>
-   <button type="button" disabled={!hasProject} aria-current={hasProject && replay ? 'page' : undefined} onClick={() => useUiStore.getState().openStageReplay()}>3D 回放</button>
+   <CanvasIconButton icon="target" label="切换到项目目标" title="项目目标" disabled={!hasProject} aria-current={hasProject && !editing && !replay && workbenchView === 'overview' ? 'page' : undefined} onClick={() => selectView('overview')} />
+   <CanvasIconButton icon="canvas" label="切换到画布" title="画布" aria-current={!hasProject || (!editing && !replay && workbenchView === 'conversation') ? 'page' : undefined} onClick={() => selectView('conversation')} />
+   <CanvasIconButton icon="cube" label="3D 回放" disabled={!hasProject} aria-current={hasProject && replay ? 'page' : undefined} onClick={() => useUiStore.getState().openStageReplay()} />
  </nav>;
 }

@@ -3,6 +3,7 @@ import { useStore, type Edge, type Node } from '@xyflow/react';
 import { useUiStore } from '../store/uiStore';
 import { useVectorPlugin } from '../plugins/vectorEditor';
 import { boundaryLabel } from '../nodes/presentation';
+import { canvasMediaKind } from '../lib/canvasMedia';
 import { isWorkflowCard } from '../nodes';
 import { workflowNodeAccent, workflowNodeMark } from '../lib/workflowNodeAppearance';
 
@@ -60,7 +61,6 @@ export default function WorkflowCanvasLayer({ nodes, edges, hoveredEdgeId, cutLi
   const transform = useStore((state) => state.transform);
   const theme = useUiStore((state) => state.theme);
   const hoverScopeId = useUiStore((state) => state.hoverScopeId);
-  const images = useRef(new Map<string, HTMLImageElement>());
   const [vectorRevision, setVectorRevision] = useState(0);
   const [animationTick, setAnimationTick] = useState(0);
   const [solidMaterial, setSolidMaterial] = useState(() => window.matchMedia(SOLID_MATERIAL_QUERY).matches);
@@ -167,13 +167,13 @@ export default function WorkflowCanvasLayer({ nodes, edges, hoveredEdgeId, cutLi
     }
     for (const node of [...nodes].sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0))) {
       // React Flow keeps workflow cards live so text and controls stay identical when selected.
-      if (isWorkflowCard(node.type)) continue;
+      if (isWorkflowCard(node.type) || node.type === 'image' || (node.type === 'file' && canvasMediaKind(node.data.filePath))) continue;
       const data = node.data as NodeData;
       const { width, height } = size(node);
       const { x, y } = node.position;
       if ((x + width) * zoom + tx < -40 || x * zoom + tx > bounds.width + 40 || (y + height) * zoom + ty < -40 || y * zoom + ty > bounds.height + 40) continue;
       // Rich editors remain live DOM surfaces while selected; Canvas paints their inactive preview.
-      if (node.selected && ['vector', 'image', 'scope'].includes(node.type || '')) continue;
+      if (node.selected && ['vector', 'scope'].includes(node.type || '')) continue;
       const accent = workflowNodeAccent(node.type, data.accent);
       const statusColor = statuses[data.status || ''] || accent;
       const isScope = node.type === 'scope';
@@ -200,18 +200,6 @@ export default function WorkflowCanvasLayer({ nodes, edges, hoveredEdgeId, cutLi
         ctx.fillStyle = foreground; ctx.font = '600 13px sans-serif'; text(ctx, data.label || node.id, x + 33, y + 23, width - 45);
         const detail = data.goal || data.prompt?.split('\n', 1)[0] || data.content || data.filePath || data.imagePath || data.objectName || data.subtitle || '';
         ctx.fillStyle = muted; ctx.font = '11px sans-serif'; text(ctx, detail, x + 12, y + Math.min(47, height - 28), width - 24);
-        if (node.type === 'image' && data.dataUrl) {
-          let image = images.current.get(data.dataUrl);
-          if (!image) {
-            image = new Image(); image.src = data.dataUrl; image.onload = () => setBounds((previous) => ({ ...previous }));
-            images.current.set(data.dataUrl, image);
-          }
-          if (image.complete && image.naturalWidth) {
-            const box = { x: x + 12, y: y + 54, width: width - 24, height: Math.max(16, height - 80) };
-            const scale = Math.min(box.width / image.naturalWidth, box.height / image.naturalHeight);
-            ctx.drawImage(image, box.x + (box.width - image.naturalWidth * scale) / 2, box.y + (box.height - image.naturalHeight * scale) / 2, image.naturalWidth * scale, image.naturalHeight * scale);
-          }
-        }
         if (node.type === 'vector' && enabled && plugin) plugin.vectorPreview(ctx, node.id, x, y, width, height);
         ctx.strokeStyle = border; ctx.lineWidth = .8; ctx.beginPath(); ctx.moveTo(x, y + height - 27); ctx.lineTo(x + width, y + height - 27); ctx.stroke();
         ctx.fillStyle = statusColor; ctx.beginPath(); ctx.arc(x + 13, y + height - 14, 3, 0, Math.PI * 2); ctx.fill();

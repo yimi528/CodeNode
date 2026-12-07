@@ -610,50 +610,6 @@
   border-color: rgba(255, 125, 148, 0.32);
 }
 
-/* §4.2 运行中插话：占用「发送」的位置，不新增一行、不抢注意力 */
-.pp-steer {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: auto;
-}
-
-.pp-steer-input {
-  flex: none;
-  width: 220px;
-  min-height: 30px;
-  padding: 5px 9px;
-  border-radius: 9px;
-  background: rgba(12, 20, 34, 0.72);
-  border: 1px solid rgba(137, 181, 255, 0.24);
-  color: #e6ecf6;
-  font: inherit;
-  font-size: 12px;
-}
-
-.pp-steer-input:focus {
-  outline: none;
-  border-color: rgba(137, 181, 255, 0.55);
-}
-
-.pp-steer-send {
-  flex: none;
-  min-height: 30px;
-  padding: 5px 12px;
-  border-radius: 9px;
-  background: rgba(137, 181, 255, 0.14);
-  border: 1px solid rgba(137, 181, 255, 0.34);
-  color: #d9e6ff;
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.pp-steer-send:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
 /* ---- 小标题 / 路径行 ---- */
 .sp-subhead {
   flex: none;

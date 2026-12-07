@@ -1,4 +1,4 @@
-interface BranchContextDto {messages:import('./types').SessionMsg[];graph:import('./types').Graph;sessions?:Record<string,import('./types').SessionCanvas>;order?:string[];activeId?:string|null;label?:string;projectFile?:string|null}
+interface BranchContextDto {legacySessions?:unknown[];messages:import('./types').SessionMsg[];graph:import('./types').Graph;sessions?:Record<string,import('./types').SessionCanvas>;order?:string[];activeId?:string|null;label?:string;projectFile?:string|null}
 interface BranchCheckpointDto {id:string;label:string;commit:string;tree:string;createdAt:string;context:BranchContextDto}
 interface BranchItemDto {id:string;name:string;path:string;branch:string;status:string;checkpointId:string;available?:boolean;validation?:string}
 interface BranchWorkspaceDto {owner:string;activeId:string;checkpoints:BranchCheckpointDto[];branches:BranchItemDto[];contexts:Record<string,BranchContextDto>}
@@ -185,6 +185,8 @@ interface CodenodeApi {
   branchAdopt:(root:string,id:string,preview:Record<string,unknown>)=>Promise<{ok:boolean;error?:string;value?:{message:string;validation:string}}>;
   branchArchive:(root:string,id:string)=>Promise<{ok:boolean;error?:string}>;
 
+  architectureBind: (root: string, key: string, target: string) => Promise<{ok:boolean; error?:string}>;
+  architecture: (root: string, indexId: string | null, digest?: string) => Promise<import('./lib/architecture').ArchitectureResult>;
   workflowState: (root: string, workflowId: string, request: {
     action: 'read' | 'prepare' | 'settle' | 'restart'; graph: WorkflowGraphDto;
     expectedRevision?: number; nodeId?: string; inspectNodeId?: string; inspectTimeline?: boolean; reviewedAttemptIds?: string[];
@@ -214,8 +216,12 @@ interface CodenodeApi {
   trellisConnectPrepare: (root:string,input:{developer:string}) => Promise<{ok:boolean;value?:import('./lib/trellisCliTypes').TrellisConnectPlan;error?:string}>;
   trellisConnectRead: (root:string,id:string,source:string) => Promise<{ok:boolean;value?:{source:string;content:string;truncated:boolean};error?:string}>;
   trellisConnectApply: (root:string,id:string) => Promise<{ok:boolean;value?:import('./lib/trellisCliTypes').TrellisConnectPlan;error?:string}>;
+  createDraftProject: () => Promise<{ root: string; filePath: string }>;
   createProject: (currentFile?: string) => Promise<{ ok: boolean; filePath?: string; root?: string; error?: string }>;
   listProject: (root: string) => Promise<{ ok: boolean; files?: ProjectFileDto[]; error?: string }>;
+  openCanvasMedia: (root: string, file: string) => Promise<string>;
+  releaseCanvasMedia: (url: string) => void;
+  importCanvasMedia: (root: string, file: File) => Promise<string>;
   readProjectFile: (
     root: string,
     relPath: string,
@@ -246,6 +252,7 @@ interface CodenodeApi {
   ) => Promise<{ ok: boolean; sessionId?: string; error?: string }>;
   stopProjectCommand: (sessionId: string) => Promise<{ ok: boolean }>;
   sendProjectCommandInput: (sessionId: string, input: string) => Promise<{ ok: boolean }>;
+  onWorkbenchMenuCommand: (cb: (command: 'save-project' | 'terminal' | 'checkpoints') => void) => () => void;
   onProjectCommandEvent: (cb: (data: { sessionId?: string; kind: 'output' | 'done' | 'error'; text?: string; exitCode?: number | null; timedOut?: boolean; error?: string }) => void) => () => void;
   installGithubSkill: (root: string, link: string, selected?: string) => Promise<{ok: boolean; error?: string; names?: string[]; name?: string}>;
   addExtensions: (root: string, input: unknown) => Promise<{ok:boolean;error?:string;added?:{name:string;kind:string;toolCount:number}[];file?:string}>;
@@ -502,7 +509,13 @@ interface CodenodeApi {
     ok: boolean; runId?: string; parentRunId?: string; checkpointIndex?: number; requiresReview?: boolean; messageCount?: number; error?: string;
   }>;
   startDictation: () => Promise<{ ok: boolean; error?: string }>;
+  archiveChat: (record: ChatArchivePayload) => Promise<ChatArchiveEntry>;
+  listChatArchive: () => Promise<ChatArchiveEntry[]>;
+  readChatArchive: (key: string) => Promise<ChatArchivePayload & ChatArchiveEntry>;
+  finishChatRestore: (key: string, archivedAt: string) => Promise<void>;
+  conversationHandoff: (root: string, notes: unknown, modelId?: string | null) => Promise<{ ok: boolean; value?: {rules:string;changes:string;next:string}; error?: string }>;
   agentChat: (payload: {
+    historyRevision?: string;
     composerOverrides?: import('./types').ComposerOverrides;
     acceptance?: import('./lib/taskAcceptance').TaskAcceptanceContract;
     projectRoot: string | null;
@@ -664,3 +677,6 @@ interface AlertDto {
 interface Window {
   codenode?: CodenodeApi;
 }
+
+interface ChatArchiveEntry { key: string; root: string; projectFile: string; title: string; archivedAt: string }
+interface ChatArchivePayload { root: string; projectFile: string; title: string; thread: import('./lib/conversationThreads').ConversationThread; messages: import('./types').SessionMsg[] }

@@ -37,7 +37,6 @@ function WorkflowNode({ id, data, selected }: NodeProps) {
   const status = d.status || 'pending';
   const nodeType = useGraphStore((s) => s.nodes.find((n) => n.id === id)?.type) || (d.planPreviewOnly ? 'task' : undefined);
   const accent = workflowNodeAccent(nodeType, d.accent);
-  const updateNodeData = useGraphStore((s) => s.updateNodeData);
   const flowOut = useGraphStore((s) => s.flow[id]?.output.length ?? 0);
   const flowIn = useGraphStore((s) => s.flow[id]?.input.length ?? 0);
   const promptable = nodeType === 'task' || nodeType === 'stage' || nodeType === 'tool';
@@ -60,30 +59,10 @@ function WorkflowNode({ id, data, selected }: NodeProps) {
         <div className="wf-node-body wf-plan-summary">
           {plan?.acceptanceCriteria || plan?.reason}
         </div>
-      ) : isObject ? (
-        <input
-          className="wf-object-name nodrag"
-          value={d.objectName || ''}
-          placeholder="对象名称…"
-          onChange={(e) => updateNodeData(id, { objectName: e.target.value })}
-        />
-      ) : promptable ? (
-        <textarea
-          className="wf-node-body wf-node-prompt nodrag nopan nowheel"
-          aria-label={`任务指令 · ${d.label}`}
-          value={d.prompt || ''}
-          placeholder="任务指令"
-          rows={1}
-          wrap="soft"
-          readOnly={status === 'running'}
-          tabIndex={status === 'running' ? -1 : undefined}
-          onFocus={event => {
-            const graph = useGraphStore.getState();
-            if (!event.currentTarget.readOnly) graph.commit();
-            if (!graph.selectedIds.includes(id)) graph.setSelectedIds([id]);
-          }}
-          onChange={event => updateNodeData(id, { prompt: event.currentTarget.value })}
-        />
+      ) : isObject || promptable ? (
+        <div className="wf-node-body wf-node-prompt">
+          {isObject ? d.objectName || '对象名称…' : d.prompt || '任务指令'}
+        </div>
       ) : null}
       <div className="wf-node-footer">
         {plan && <span className="wf-plan-status" data-status={plan.status} title={[

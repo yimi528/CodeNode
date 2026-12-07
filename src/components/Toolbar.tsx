@@ -1,9 +1,16 @@
 import { WorkbenchViewSwitcher } from './GoalOverview';
-import { useProjectSaveStore } from '../store/projectSaveStore';
+import { projectSaveLabels, useProjectSaveStore } from '../store/projectSaveStore';
 import { useProjectStore } from '../store/projectStore';
 import { selectConversationOpen, useUiStore } from '../store/uiStore';
-import { saveProject } from '../lib/projectActions';
-import { CanvasIconButton } from './CanvasIcons';
+import { CanvasIcon } from './CanvasIcons';
+
+const saveIndicators = {
+  saved: 'circleCheck',
+  idle: 'edit',
+  dirty: 'edit',
+  saving: 'clock',
+  error: 'warning',
+} as const;
 
 export default function Toolbar() {
   const projectRoot = useProjectStore(s => s.root);
@@ -12,13 +19,17 @@ export default function Toolbar() {
   const saveState=useProjectSaveStore();
   const autoSave=useUiStore(s=>s.preferences.autoSaveEnabled);
   const replay = useUiStore(s => !!projectRoot && s.stageReplayOpen && s.sideTab !== 'project');
-  const saveInHeader = useUiStore(s =>
-    s.sideTab === 'project' || s.stageReplayOpen || s.preferences.workbenchView === 'overview');
+  const label = projectSaveLabels[saveState.status];
+  const saveHint = saveState.error || (autoSave ? '自动保存已开启' : '自动保存已关闭');
 
   return (
     <header className="toolbar">
-      {projectRoot && <span className={'toolbar-save-state state-'+saveState.status} role="status" title={saveState.error || (autoSave?'项目自动保存已开启；Ctrl+S 可手动保存':'自动保存已关闭；Ctrl+S 可手动保存')}>{saveState.status==='saving'?'保存中…':saveState.status==='error'?'保存失败':saveState.status==='dirty'?'未保存':saveState.status==='idle'?'未保存项目':'已保存'}</span>}
-      {projectRoot && saveInHeader && <CanvasIconButton icon="save" label="保存项目" onClick={() => void saveProject()} />}
+      {projectRoot && (
+        <span className={'toolbar-save-state state-' + saveState.status} role="status" title={label + ' · ' + saveHint}>
+          <CanvasIcon name={saveIndicators[saveState.status]} />
+          <span className="save-state-label">{label}</span>
+        </span>
+      )}
 
       <WorkbenchViewSwitcher hasProject={!!projectRoot} />
       {!replay && <div className="toolbar-group toolbar-spacer">

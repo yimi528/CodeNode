@@ -72,6 +72,7 @@ global.localStorage = {
 const mkNode = (id, type, label) => ({ id, type, position: { x: 0, y: 0 }, data: { label, status: 'pending' } });
 
 function reset() {
+  useProjectStore.setState({root: os.tmpdir(), projectFile:path.join(os.tmpdir(),'canvas.cnode')});
   useGraphStore.setState({ nodes: [], edges: [], root: { nodes: [], edges: [] }, past: [], future: [], selectedId: null, selectedIds: [], altDragIds: [], draggingIds: [], flow: {} });
   useSessionStore.setState({ sessions: {}, order: [], activeId: null, memoryConversationId: '', memoryTaskEpoch: 0, streaming: false, messages: [], progress: null });
 }
@@ -91,7 +92,7 @@ async function runTurn(agentChatImpl) {
 }
 
 async function main() {
-  // ---- 场景 A：画布为空 → Agent 输出内容 → 新开画布 ----
+  // ---- 场景 A：画布为空 → Agent 输出内容 → 复用原画布 ----
   reset();
   useSessionStore.getState().initProject('你好');
   assert.strictEqual(useSessionStore.getState().order.length, 1, '初始应有 1 个画布');
@@ -109,8 +110,8 @@ async function main() {
     };
   });
   const ssA = useSessionStore.getState();
-  assert.strictEqual(ssA.order.length, 2, '画布为空时应新开画布承载 Agent 输出');
-  assert.notStrictEqual(ssA.activeId, canvas1Id);
+  assert.strictEqual(ssA.order.length, 1, '画布为空时也应在同一张画布承载 Agent 输出');
+  assert.strictEqual(ssA.activeId, canvas1Id);
   assert.strictEqual(ssA.memoryConversationId, memoryId, '自动新建画布不能改变记忆会话 ID');
   assert.strictEqual(ssA.memoryTaskEpoch, 0, 'Agent 自动新画布仍属于原任务代');
   const newCanvas = ssA.sessions[ssA.activeId];
@@ -126,7 +127,7 @@ async function main() {
   useSessionStore.getState().switchSession(canvas1Id);
   assert.strictEqual(useSessionStore.getState().memoryConversationId, memoryId, '手动切换画布不改变记忆会话 ID');
   useSessionStore.getState().newCanvas();
-  assert.strictEqual(useSessionStore.getState().memoryTaskEpoch, 1, '用户手动新画布启动新任务代');
+  assert.strictEqual(useSessionStore.getState().memoryTaskEpoch, 0, '复用工作区画布时不改变任务代');
   assert.strictEqual(useSessionStore.getState().memoryConversationId, memoryId, '新任务仍在同一对话中');
 
   // ---- 场景 B：画布已有节点 → Agent 就地修改 → 不新开画布 ----
@@ -199,20 +200,21 @@ async function main() {
   const projectFile = path.join(os.tmpdir(), 'codenode-memory-session-roundtrip.cnode');
   useProjectStore.setState({ root: path.dirname(projectFile), projectFile, loadRoot: async () => {} });
   let encoded = null;
-  global.window = { codenode: {
+  global.window = { dispatchEvent: () => true, codenode: {
     listProject: async () => ({ ok: true, files: [] }),
     saveProject: async (_target, payload) => {
       encoded = cnode.encodeCnode(payload);
       return { ok: true, filePath: projectFile };
     },
-    openGraph: async () => ({ ok: true, filePath: projectFile, data: cnode.decodeCnode(encoded) }),
+    chooseProject: async () => ({ ok:true, root:path.dirname(projectFile) }),
+    loadProject: async () => ({ ok: true, filePath: projectFile, data: cnode.decodeCnode(encoded) }),
   } };
   await projectActions.saveProject();
   assert.equal(cnode.decodeCnode(encoded).canvases.memoryConversationId, persistentId);
   assert.equal(cnode.decodeCnode(encoded).canvases.memoryTaskEpoch, persistentEpoch);
   useSessionStore.getState().reset();
   useProjectStore.setState({ root: null, projectFile: null });
-  assert.equal(await projectActions.openProjectFile(), true);
+  assert.equal(await projectActions.openProject(), true);
   assert.equal(useSessionStore.getState().memoryConversationId, persistentId, '工程重载后仍使用同一记忆会话 ID');
   assert.equal(useSessionStore.getState().memoryTaskEpoch, persistentEpoch, '工程重载后保留任务代');
 

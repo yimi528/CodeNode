@@ -36,7 +36,8 @@ function previousSession(root, sessionId,options={}) {
   if (!sessionId&&!options.conversationId) return null;
   for (const run of runStore.listRuns(root, 200)) {
     const record = sessionFromRun(root, run.runId);
-    if (record && (record.start.planSessionId === sessionId||options.conversationId&&record.start.memoryConversationId===options.conversationId) && (options.epoch==null||record.start.backendEpoch===options.epoch) && (record.session?.threadId || record.session?.sessionId)) return record;
+    if (record && options.historyRevision !== undefined && (record.start.historyRevision || null) !== options.historyRevision) continue;
+    if (record && (record.start.nodeId || null) === (options.nodeId || null) && (record.start.planSessionId === sessionId||options.conversationId&&record.start.memoryConversationId===options.conversationId) && (options.epoch==null||record.start.backendEpoch===options.epoch) && (record.session?.threadId || record.session?.sessionId)) return record;
   }
   return null;
 }
@@ -61,7 +62,7 @@ async function runExternal(input, deps = {}) {
   if (resumeRunId && !plan) return { ok: false, error: '不能把内置检查点恢复到外部 Agent 后端' };
   if (plan && (!plan.ok || plan.mode === 'complete')) return { ok: false, error: plan.error || plan.reason };
   if (plan?.requiresReview && resumeForce !== true) return { ok: false, needsReview: true, plan };
-  const previous = resumeRunId ? sessionFromRun(root, resumeRunId) : previousSession(root, sessionId,{conversationId:input.memoryConversationId,epoch:input.backendEpoch});
+  const previous = resumeRunId ? sessionFromRun(root, resumeRunId) : previousSession(root, sessionId,{conversationId:input.memoryConversationId,nodeId:input.nodeId,epoch:input.backendEpoch,historyRevision:input.historyRevision||null});
   if (!resumeRunId && previous && (!previous.finish || previous.finish.stopReason === 'backend_result_unknown')) {
     return { ok: false, needsReview: true, plan: resumePlan(root, previous.start.runId, new Set()) };
   }
@@ -96,7 +97,15 @@ async function runExternal(input, deps = {}) {
   if (runStore.readRun(root, runId).length) return { ok: false, runId, error: '该请求编号已有执行记录，请查看原运行结果，避免重复执行' };
   const machine = createStateMachine({ onTransition: info => emit({ kind: 'state', state: info.to, previous: info.from, sequence: info.sequence, reason: info.reason }) });
   function emit(delta) {
-    onDelta(delta);
+    // Only public runtime updates may cross into the renderer. Preserve audit
+    // events below for diagnostics, approvals and cumulative budget accounting.
+    if (delta.kind === 'backend_info' && delta.info?.sessionUpdate === 'usage_update') {
+      const tokens = delta.info.used ?? delta.info.total_tokens ?? delta.info.totalTokens;
+      if (Number.isSafeInteger(tokens) && tokens >= 0) onDelta({ kind: 'context_usage', tokens });
+    } else if (['start', 'content', 'content_reset', 'state', 'goal_scope_violation', 'plan', 'tool', 'tool_result', 'backend_changes', 'backend_diff',
+      'backend_approval', 'backend_input', 'error', 'task_acceptance', 'task_acceptance_check', 'code_verification', 'file_change'].includes(delta.kind)) {
+      onDelta(delta);
+    }
     if (delta.kind === 'state') runStore.appendEvent(root, runId, 'run_state', delta);
     else if (!['content', 'reasoning', 'start'].includes(delta.kind)) {
       runStore.appendEvent(root, runId, delta.kind, delta);
@@ -113,6 +122,7 @@ async function runExternal(input, deps = {}) {
     goalTokenAllowance=Number.isSafeInteger(cfg?.goalTokenBudgetAllowance)&&cfg.goalTokenBudgetAllowance>=0?cfg.goalTokenBudgetAllowance:null;
     goalCostAllowance=Number.isFinite(cfg?.goalCostBudgetAllowance)&&cfg.goalCostBudgetAllowance>=0?cfg.goalCostBudgetAllowance:null;
     if (!runStore.startRun(root, runId, { prompt: String(input.prompt || '').slice(0, 4000), backend: backendName,
+      historyRevision:(resumeRunId ? previous?.start?.historyRevision : input.historyRevision) || null,
       memoryConversationId:input.memoryConversationId||null,backendEpoch:resumeRunId?previous?.start?.backendEpoch||null:input.backendEpoch||null,
       model: adapterSettings.model || backendName, nodeId: input.nodeId || null, planSessionId: sessionId || null,
       resumedFrom: resumeRunId || null, cwd: path.resolve(root), permissions,
@@ -131,8 +141,10 @@ async function runExternal(input, deps = {}) {
     const contextFingerprint = crypto.createHash('sha256').update(JSON.stringify([...before.entries].sort())).digest('hex');
     runStore.appendEvent(root, runId, 'backend_context', { contextRevision: input.document?.root?.revision || 0, contextFingerprint, complete: before.complete });
     const port=require('./backendPort.cjs');port.assertBackendPort(backend);
+    const reportedWrites = new Set();
     const unsubscribe=backend.subscribe(event=>{
       const delta=port.toAgentDelta(event);if(delta.kind==='state')return;
+      if (delta.kind === 'file_change' && delta.fileChange?.path) reportedWrites.add(delta.fileChange.path);
       if(delta.kind==='backend_approval')machine.go(delta.phase==='requested'?'WAITING_USER':'RUNNING',delta.phase);
       const usage=delta.kind==='backend_info'&&delta.info?.sessionUpdate==='usage_update'?delta.info:null;
       const total=usage?Number(usage.total_tokens??usage.totalTokens):NaN;
@@ -152,7 +164,9 @@ async function runExternal(input, deps = {}) {
       emit(delta);
     });
     let result;
-    try{result = await backend.submit({ ...input, sandboxPolicy:externalSandboxPolicy, onDelta:undefined, backendSession: previous?.session,
+    // fullAccess reaches this point only after host authorization for this run.
+    const acpPermissionDecision = deps.interactiveAcpPermissions === false ? fullAccess : undefined;
+    try{result = await backend.submit({ ...input, acpPermissionDecision, sandboxPolicy:externalSandboxPolicy, onDelta:undefined, backendSession: previous?.session,
       allowHistoryContinuation: !resumeRunId && previous?.finish?.state === 'COMPLETED',
       onSession: session => {
         const originalSettings = previous?.session?.adapterSettings || settings;
@@ -166,6 +180,7 @@ async function runExternal(input, deps = {}) {
     const goalRunCostKnown=goalRunCost!=null;
     if(goalTokenExceeded||goalCostExceeded)result={...result,state:'FAILED',error:goalTokenExceeded?'外部 Agent 用量超过 Goal Token 预算，已停止本次运行。':'外部 Agent 费用超过 Goal 预算，已停止本次运行。',stopReason:goalTokenExceeded?'goal_token_budget_exceeded':'goal_cost_budget_exceeded',usage:result?.usage||latestGoalUsage};
     const changes = diff.compare(before, diff.capture(root));
+    changes.files = changes.files.map(file => reportedWrites.has(file.path) ? { ...file, agentReported: true } : file);
     const goalScopeViolations = goalScope.violations(changes.files, input.goalWriteScope);
     const goalScopeUnverified = Array.isArray(input.goalWriteScope) && input.goalWriteScope.length > 0 && !changes.complete;
     if (goalScopeUnverified) goalScopeViolations.push('[无法完整核对项目文件快照]');

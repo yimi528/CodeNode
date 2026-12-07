@@ -1,24 +1,23 @@
-import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import './AgentPanelOptions.css';
-import BranchPanel from '../BranchPanel';
-import TaskAcceptanceOptions from './TaskAcceptanceOptions';
-import { buildAcceptance, emptyAcceptanceDraft } from '../../lib/taskAcceptance';
+import { currentConversation, currentChatSession } from '../../lib/conversationThreads';
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import ConversationTaskLink from '../ConversationTaskLink';
 import { useProjectStore } from '../../store/projectStore';
-import { projectNameOf, readRecentProjects, sameRecentProject } from '../../lib/recentProjects';
-import { newProject, openProject, openProjectFile, openRecentProject } from '../../lib/projectActions';
+import { useProjectList } from '../ProjectListProvider';
+import { startCanvasDraft, openProject, openRecentProject } from '../../lib/projectActions';
 import { useChatStore } from '../../store/chatStore';
+import { belongsTo, getThread } from '../../lib/conversationThreads';
 import { useSessionStore } from '../../store/sessionStore';
 import { useUiStore } from '../../store/uiStore';
 import { useUsageStore } from '../../store/usageStore';
 import { useSending } from '../../lib/useSending';
 import { formatResumePlanNotice, summarizeResumePlan } from '../../lib/resumePlan';
 import { reportError } from '../../lib/reportError';
-import type { AgentAttachment, AgentBackendSettings, ComposerOverrides } from '../../types';
+import type { SessionMsg, AgentAttachment, AgentBackendSettings, ComposerOverrides } from '../../types';
 import backendConfig from '../../../config/agent.backends.json';
 import {useBackendSwitchStore} from '../../store/backendSwitchStore';
 import { ALLOWED_IMAGE_MIME, MAX_ATTACHMENTS_PER_MESSAGE, TEXT_FILE_ACCEPT, fileToAttachment, fileToResourceAttachment, filesFromDataTransfer, fmtBytes, imagesFromDataTransfer, readAsDataUrl } from '../../lib/imageAttach';
+import { runningPhase } from './replyPhase';
+import { useToolStore } from '../../store/toolStore';
 import { MessageViewMemo } from './MessageList';
 import ResumePlanNotice from './ResumePlanNotice';
 import HoverPopover from './HoverPopover';
@@ -138,18 +137,20 @@ function UsageMeter() {
 /**
  * 对话面板底部的输入区。
  */
-function PromptComposer({ optionsHost, requestHostRef }: { optionsHost?: HTMLElement | null; requestHostRef?: React.Ref<HTMLDivElement> }) {
-  const [acceptanceDraft,setAcceptanceDraft] = useState(emptyAcceptanceDraft);
-  const [acceptanceError,setAcceptanceError] = useState('');
-  const [text, setText] = useState('');
+function PromptComposer({ editRef, requestHostRef, runningElsewhere }: { editRef: React.Ref<(msg: SessionMsg, text:string) => void>; requestHostRef?: React.Ref<HTMLDivElement>; runningElsewhere: boolean }) {
+  const threadId = useSessionStore(s => s.threadId);
+  const text = useSessionStore(s => getThread(s, threadId)?.draft || '');
+  const setText = (value: string | ((old: string) => string)) => {
+    const state = useSessionStore.getState();
+    const old = getThread(state, threadId)?.draft || '';
+    state.patchThread(threadId, { draft: typeof value === 'string' ? value : value(old) });
+  };
   const [attachments, setAttachments] = useState<AgentAttachment[]>([]);
   const projectRoot = useProjectStore(s => s.root);
   const projectFile = useProjectStore(s => s.projectFile);
   const [projectChanging, setProjectChanging] = useState(false);
-  const optionsRef = useRef<HTMLDetailsElement>(null);
-  useEffect(() => { if (acceptanceError && optionsRef.current) optionsRef.current.open = true; }, [acceptanceError]);
-  const activeSessionId = useSessionStore(s=>s.activeId);
-  const conversationId=useSessionStore(s=>s.memoryConversationId);
+  const activeSessionId = useSessionStore(currentChatSession);
+  const conversationId=useSessionStore(currentConversation);
   const scope = JSON.stringify([projectRoot, projectFile, conversationId]);
   const [agentSettings, setAgentSettings] = useState<{
     scope: string;
@@ -172,13 +173,9 @@ function PromptComposer({ optionsHost, requestHostRef }: { optionsHost?: HTMLEle
     refresh(); window.addEventListener('codenode-backend-settings', refresh);
     return () => { alive = false; window.removeEventListener('codenode-backend-settings', refresh); };
   }, [projectRoot, activeSessionId, conversationId, scope]);
-  useEffect(()=>{setAcceptanceDraft(emptyAcceptanceDraft());setAcceptanceError('');},[projectRoot,activeSessionId]);
-  const draftRevision = useSessionStore(s => s.draftRevision);
-  useEffect(() => { setText(''); setAttachments([]); if (draftRevision) window.setTimeout(() => taRef.current?.focus(), 0); }, [draftRevision]);
   useEffect(() => {
     const closePicker = (event: Event) => {
-      if ((event.target as HTMLElement)?.closest?.('.agent-switch-layer,.branches-mask')) return;
-      document.querySelectorAll<HTMLDetailsElement>('.composer-picker[open],.conversation-options[open]').forEach(picker => {
+      document.querySelectorAll<HTMLDetailsElement>('.composer-picker[open]').forEach(picker => {
         if (event instanceof KeyboardEvent) {
           if (event.key !== 'Escape') return;
           if (picker.contains(document.activeElement)) picker.querySelector('summary')?.focus();
@@ -213,16 +210,25 @@ function PromptComposer({ optionsHost, requestHostRef }: { optionsHost?: HTMLEle
   const composing = useRef(false);
   const fileRef = useRef<HTMLInputElement>(null);
   // §4.2：运行中插话（steering）—— 长任务跑偏时不用整停，这句话会在下一轮进请求体
-  const [steerText, setSteerText] = useState('');
+  const canSteer = streaming && !runningElsewhere && !projectChanging && !backendSwitching;
+  useImperativeHandle(editRef, () => (message, value) => {
+    if (busy || projectChanging) {
+      useUiStore.getState().setToast('请等待当前操作完成');
+      return;
+    }
+    void useChatStore.getState().send(value, {
+      replaceMessage:message, attachments:message.attachments, composerOverrides:overrides,
+    });
+  }, [busy, projectChanging, overrides]);
   const [steering, setSteering] = useState(false);
   const steer = async () => {
-    const value = steerText.trim();
-    if (!value) return;
+    const value = text.trim();
+    if (!canSteer || steering || !value) return;
     setSteering(true);
     try {
       const result = await useChatStore.getState().steer(value);
       if (result?.accepted) {
-        setSteerText('');
+        setText(current => current === text ? '' : current);
         useUiStore.getState().setToast('已插话：下一轮生效');
       } else {
         // 没插上就直说（不静默）——运行可能刚好结束
@@ -239,18 +245,18 @@ function PromptComposer({ optionsHost, requestHostRef }: { optionsHost?: HTMLEle
   const isAcp = backendConfig.acpBackends.includes(externalBackend);
   const isMsp = (backendConfig.mspBackends as readonly string[]).includes(externalBackend);
   const canVision = (isAcp || isMsp || externalBackend === 'builtin' && model?.vision === true);
-  const project = { root: projectRoot || '', file: projectFile || undefined };
-  const projectName = projectRoot ? projectNameOf(projectFile || projectRoot).replace(/\.cnode$/i, '') : '选择项目';
+  const { projects, changeMeta } = useProjectList();
+  const selectedProject = projects.find(entry => entry.current);
+  const inputDisabled = busy || projectChanging;
+  const projectName = selectedProject?.name || '选择项目';
   const selectProject = async (event: React.MouseEvent<HTMLButtonElement>, open: () => Promise<boolean>) => {
     event.currentTarget.closest('details')?.removeAttribute('open');
     if (busy || projectChanging) return;
     setProjectChanging(true);
     try {
       if (await open()) {
-        const current = useProjectStore.getState();
-        if (!sameRecentProject(project, { root: current.root || '', file: current.projectFile || undefined })) {
-          useSessionStore.getState().newConversation({ preserveDraft: true });
-        }
+        const { root, projectFile } = useProjectStore.getState();
+        if (projectFile || root) changeMeta((projectFile || root)!, { hidden: false });
         requestAnimationFrame(() => taRef.current?.focus());
       }
     } finally {
@@ -317,17 +323,16 @@ function PromptComposer({ optionsHost, requestHostRef }: { optionsHost?: HTMLEle
     if (composing.current || projectChanging) return;
     const prompt = text.trim();
     if ((!prompt && !attachments.length) || busy) return;
-    if (!projectRoot) {
-      useUiStore.getState().setToast('请先选择对话项目');
-      return;
+    if (!selectedProject) {
+      setProjectChanging(true);
+      try { if (!await startCanvasDraft()) return; }
+      finally { setProjectChanging(false); }
     }
-    let acceptance;
-    try { acceptance=buildAcceptance(acceptanceDraft);setAcceptanceError(''); } catch(e) { const message = e instanceof Error ? e.message : String(e); setAcceptanceError(message); useUiStore.getState().setToast(message); return; }
     const toSend = attachments;
     setText('');
     setAttachments([]);
     if (taRef.current) taRef.current.style.height = 'auto';
-    const res = await useChatStore.getState().send(prompt, { attachments: toSend, acceptance, composerOverrides: overrides });
+    const res = await useChatStore.getState().send(prompt, { attachments: toSend, composerOverrides: overrides });
     const msgs = useSessionStore.getState().messages;
     const last = msgs[msgs.length - 1];
     const aborted = last && last.role === 'assistant' && last.status === 'stopped';
@@ -339,36 +344,27 @@ function PromptComposer({ optionsHost, requestHostRef }: { optionsHost?: HTMLEle
   return (
     <>
       <ConversationTaskLink />
-      {optionsHost && createPortal(<details ref={optionsRef} className="conversation-options" open={acceptanceError ? true : undefined}>
-        <summary>对话选项</summary>
-        <div className="conversation-options-menu">
-          <div className="conversation-options-actions"><BranchPanel /></div>
-          <TaskAcceptanceOptions value={acceptanceDraft} onChange={value=>{setAcceptanceDraft(value);setAcceptanceError('');}} disabled={busy} error={acceptanceError}/>
-        </div>
-      </details>, optionsHost)}
     <div className="composer-dock">
+      {runningElsewhere && <small role="status">请等待当前任务结束后发送</small>}
       <div className="composer-context">
         <details className="composer-picker composer-project">
-          <summary aria-label="选择对话项目" title={projectFile || projectRoot || '选择项目'}
+          <summary aria-label="选择对话项目" title={selectedProject?.file || selectedProject?.root || '选择项目'}
             aria-disabled={busy || projectChanging} onClick={event => {
               if (busy || projectChanging) event.preventDefault();
             }}>
             <CanvasIcon name="folder" /><span>{projectName}</span><span aria-hidden="true" className="composer-chevron" />
           </summary>
           <div className="composer-menu">
-            {projectRoot && <button type="button" className="composer-current" aria-current="true" onClick={event => event.currentTarget.closest('details')?.removeAttribute('open')}>
-              <span>{projectName}</span><span aria-hidden="true">✓</span>
-            </button>}
-            {readRecentProjects().filter(entry => !sameRecentProject(entry, project)).map(entry => (
+            {projects.map(entry => (
               <button key={entry.file || entry.root} type="button" title={entry.file || entry.root}
-                onClick={event => void selectProject(event, () => openRecentProject(entry))}>
-                <span>{entry.name.replace(/\.cnode$/i, '')}</span>
+                className={entry.current ? 'composer-current' : undefined} aria-current={entry.current || undefined}
+                onClick={event => entry.current ? event.currentTarget.closest('details')?.removeAttribute('open')
+                  : void selectProject(event, () => openRecentProject(entry))}>
+                <span>{entry.name}</span>{entry.current && <span aria-hidden="true">✓</span>}
               </button>
             ))}
             <div className="composer-menu-actions">
-              <button type="button" onClick={event => void selectProject(event, newProject)}>新增项目…</button>
               <button type="button" onClick={event => void selectProject(event, openProject)}>打开项目文件夹…</button>
-              <button type="button" onClick={event => void selectProject(event, openProjectFile)}>打开工程文件…</button>
             </div>
           </div>
         </details>
@@ -378,7 +374,7 @@ function PromptComposer({ optionsHost, requestHostRef }: { optionsHost?: HTMLEle
         className={`pp-composer${dragOver ? ' is-dragover' : ''}`}
         onDragOver={(e) => {
           const hasFile = Array.from(e.dataTransfer?.items || []).some((it) => it.kind === 'file');
-          if (!hasFile) return;
+          if (!hasFile || inputDisabled) return;
           e.preventDefault();
           setDragOver(true);
         }}
@@ -388,6 +384,7 @@ function PromptComposer({ optionsHost, requestHostRef }: { optionsHost?: HTMLEle
           if (!files.length) return;
           e.preventDefault();
           setDragOver(false);
+          if (inputDisabled) return;
           void addFiles(files);
         }}
       >
@@ -415,7 +412,8 @@ function PromptComposer({ optionsHost, requestHostRef }: { optionsHost?: HTMLEle
           aria-label="输入 Prompt"
           value={text}
           rows={1}
-          disabled={busy || projectChanging}
+          placeholder={runningElsewhere ? '其他对话正在执行，可以先写草稿…' : canSteer ? '给当前任务补充指令…' : '描述画布任务、节点或连线…'}
+          disabled={inputDisabled && !canSteer && !runningElsewhere}
           onCompositionStart={() => { composing.current = true; }}
           onCompositionEnd={() => { composing.current = false; }}
           onChange={(e) => {
@@ -430,13 +428,13 @@ function PromptComposer({ optionsHost, requestHostRef }: { optionsHost?: HTMLEle
             const files = imagesFromDataTransfer(e.clipboardData);
             if (!files.length) return;
             e.preventDefault();
-            void addFiles(files);
+            if (!inputDisabled) void addFiles(files);
           }}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing || composing.current || e.nativeEvent.keyCode === 229) return;
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault();
-              void send();
+              void (canSteer ? steer() : send());
             }
           }}
         />
@@ -457,7 +455,7 @@ function PromptComposer({ optionsHost, requestHostRef }: { optionsHost?: HTMLEle
           <button
             className="pp-attach-btn"
             aria-label="添加附件"
-            disabled={busy || projectChanging}
+            disabled={inputDisabled}
             title={canVision ? '添加文件或图片' : '添加文本或代码文件；当前模型不支持图片'}
             onClick={() => {
               fileRef.current?.click();
@@ -466,7 +464,7 @@ function PromptComposer({ optionsHost, requestHostRef }: { optionsHost?: HTMLEle
             <CanvasIcon name="plus" />
           </button>
           <ApprovalPicker key={`approval:${scope}:${externalBackend}`} mode={overrides?.approvalMode ?? 'custom'}
-            disabled={!settings || busy || projectChanging} builtin={externalBackend === 'builtin'}
+            disabled={!settings || busy || projectChanging} backend={externalBackend}
             policyLocked={!!settings?.fullAccessLocked}
             protocolApprovals={(backendConfig.permissionEnforcement as Record<string, string>)[externalBackend] !== 'unavailable'}
             onChange={approvalMode => choose({ approvalMode })} />
@@ -479,42 +477,25 @@ function PromptComposer({ optionsHost, requestHostRef }: { optionsHost?: HTMLEle
                 onChange={value => choose({ externalModel: value })} />}
           </ModelConnectionControl>
           <button type="button" className="composer-voice" aria-label="语音输入" title="语音输入"
-            disabled={busy || projectChanging} onClick={() => void dictate()}>
+            disabled={inputDisabled} onClick={() => void dictate()}>
             <CanvasIcon name="microphone" />
           </button>
 
-          {busy ? (
-            <>
-            <button className="pp-send pp-stop" onClick={() => useChatStore.getState().stop()} aria-label="停止生成" title="停止生成">■</button>
-            <div className="pp-steer" title="运行中插话：这句话会在下一轮送进模型，不中断当前运行">
-              <input
-                className="pp-steer-input"
-                value={steerText}
-                placeholder="插话纠偏…（如：别改 utils，只改 api 层）"
-                onChange={(e) => setSteerText(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    void steer();
-                  }
-                }}
-                disabled={steering}
-                data-testid="pp-steer-input"
-              />
-              <button className="pp-steer-send" onClick={() => void steer()} disabled={steering || !steerText.trim()} data-testid="pp-steer-send">
-                插话
+          {busy && !runningElsewhere ? (
+            canSteer && text.trim() ? (
+              <button className="pp-send" onClick={() => void steer()} disabled={steering} aria-label="发送插话" title="发送插话">
+                <CanvasIcon name="send" />
               </button>
-
-            </div>
-            </>
+            ) : (
+              <button className="pp-send pp-stop" onClick={() => useChatStore.getState().stop()} aria-label="停止生成" title="停止生成">■</button>
+            )
           ) : (
             <button
               className="pp-send"
               onClick={() => void send()}
-              disabled={!projectRoot || (!text.trim() && !attachments.length) || busy || projectChanging}
+              disabled={inputDisabled || (!text.trim() && !attachments.length)}
               aria-label="发送 Prompt"
-              title={projectRoot ? '发送 (Enter)' : '请先选择对话项目'}
+              title="发送 (Enter)"
             >
               <CanvasIcon name="send" />
             </button>
@@ -527,10 +508,18 @@ function PromptComposer({ optionsHost, requestHostRef }: { optionsHost?: HTMLEle
 }
 
 /** 主工作区对话：记录滚动，输入框固定在底部。 */
-export default function AgentPanel({ optionsHost, requestHostRef }: { optionsHost?: HTMLElement | null; requestHostRef?: React.Ref<HTMLDivElement> } = {}) {
-  const messages = useSessionStore((s) => s.messages);
-  const streaming = useSessionStore((s) => s.streaming);
-  const streamingMessage = streaming ? messages.map((message) => message.role).lastIndexOf('assistant') : -1;
+export default function AgentPanel({ requestHostRef }: { requestHostRef?: React.Ref<HTMLDivElement> } = {}) {
+  const editRef = useRef<(message: SessionMsg, value:string) => void>(null);
+  const [editing,setEditing]=useState<SessionMsg|null>(null);
+  const sending=useSending();
+  const allMessages = useSessionStore(s => s.messages);
+  const threadId = useSessionStore(s => s.threadId);
+  const messages = useMemo(() => allMessages.filter(message => belongsTo(message, threadId)), [allMessages, threadId]);
+  const running = useSessionStore(s => s.streaming);
+  const streaming = running && !!allMessages.length && belongsTo(allMessages[allMessages.length - 1], threadId);
+  const latest = messages[messages.length - 1];
+  const streamingMessage = streaming && latest?.role === 'assistant' ? messages.length - 1 : -1;
+  const request = useToolStore(state => streaming ? state.current?.type : undefined);
   const active = useSessionStore((s) => (s.activeId ? s.sessions[s.activeId] : null));
 
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -538,6 +527,14 @@ export default function AgentPanel({ optionsHost, requestHostRef }: { optionsHos
   const countRef = useRef(messages.length);
   const automaticTop = useRef<number | null>(null);
   const scrollBottom = () => { const element = bodyRef.current; if (element) { element.scrollTop = element.scrollHeight; automaticTop.current = element.scrollTop; } };
+  const cancelEdit = useCallback(() => setEditing(null), []);
+  const submitEdit = useCallback((message:SessionMsg, value:string) => {
+    editRef.current?.(message,value);
+    if (!useSessionStore.getState().messages.includes(message)) {
+      setEditing(null);
+      followRef.current=true;
+    }
+  }, []);
   // 新消息 / 流式增量时保持贴底
   useEffect(() => {
     const el = bodyRef.current;
@@ -577,8 +574,6 @@ export default function AgentPanel({ optionsHost, requestHostRef }: { optionsHos
         </div>
       </div>
 
-      {streaming && <div className="agent-run-status" role="status">正在回复…</div>}
-
 {/* #25(b)：流式正文 / 「思考中」 / 已停止 / 失败原因都发生在这里，必须是 live region，
           否则键盘/读屏用户完全得不到「正在生成 / 已中断」的播报。 */}
       <div
@@ -591,12 +586,15 @@ export default function AgentPanel({ optionsHost, requestHostRef }: { optionsHos
       >
 
         {messages.map((m, i) => (
-          <MessageViewMemo key={`${active?.id || 'session'}:${i}`} msg={m} isLatest={i === messages.length - 1} isStreaming={i === streamingMessage} />
+          <MessageViewMemo key={`${active?.id}:${threadId}:${i}`} msg={m} onEdit={running||sending ? undefined : setEditing}
+            editing={m===editing && !running && !sending} onCancelEdit={cancelEdit} onSubmitEdit={submitEdit} isLatest={i === messages.length - 1} isStreaming={i === streamingMessage}
+            phase={i === streamingMessage ? runningPhase(m, request) : undefined} />
         ))}
       </div>
 
-      <ResumePlanNotice />
-      <PromptComposer optionsHost={optionsHost} requestHostRef={requestHostRef} />
+      {(!running || streaming) && <ResumePlanNotice />}
+      <PromptComposer editRef={editRef} key={JSON.stringify([active?.id,threadId])}
+        requestHostRef={requestHostRef} runningElsewhere={running && !streaming} />
     </div>
   );
 }

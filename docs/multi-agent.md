@@ -42,6 +42,33 @@ A subagent's answer is a **candidate result**. The main agent can read the task 
 
 When you use isolated worktrees, preview files, branch versions and content fingerprints with `inspect_merge` first, then confirm `merge`. Conflicts or version drift block downstream work, and changes from other tasks in the main worktree are never rolled back automatically.
 
+## Subtask handoff sequence
+
+For example, an Explorer locates the file to change and a Builder uses that finding to make the edit. The main agent reviews the finding between the two delegations.
+
+```mermaid
+sequenceDiagram
+    participant P as Main agent
+    participant D as Delegation tools and scheduler
+    participant E as Explorer
+    participant B as Builder
+    P->>D: delegate_task (explorer)
+    D->>E: Assign read-only investigation
+    E-->>D: Submit file location, sources and summary
+    D-->>P: Return candidate result and task ID
+    P->>P: Check sources and artifacts
+    P->>D: review_subagent_result (confirm)
+    P->>D: delegate_task (builder, dependsOnTaskIds)
+    D->>D: Check confirmation and artifact fingerprints
+    alt Confirmed and current
+        D->>B: Dispatch task with confirmed summary
+        B-->>D: Return candidate result for the edit
+        D-->>P: Return result for review
+    else Unconfirmed or stale dependency
+        D-->>P: Block delegation and return reason
+    end
+```
+
 ## Where it lives
 
 | Area | Code |

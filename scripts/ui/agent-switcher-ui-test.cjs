@@ -40,6 +40,9 @@ app.whenReady().then(async()=>{
   await js("document.querySelector('[aria-label=\"选择 Agent\"]').click()");
   assert.equal(settings.read(project,process.env.CODENODE_USER_DATA_DIR).settings.backend,'builtin','opening alone cannot change settings');
   assert.equal(await js('window.__codenodeSession.getState().activeId'),oldSession,'selection alone keeps conversation');
+  await wait(()=>js("!!document.querySelector('.agent-switch-menu [role=radio]')"),'Agent list');
+  assert.equal(await js("document.querySelectorAll('.agent-switch-menu > :not(.agent-switch-list)').length"),0);
+  assert.doesNotMatch(await js("document.querySelector('.agent-switch-menu').textContent"),/对话选项|代码方案|任务验收/);
   const shots=process.env.CODENODE_AGENT_SWITCH_SHOTS||path.resolve(__dirname,'../../out/agent-switch-preview');fs.mkdirSync(shots,{recursive:true});
   const structure=()=>js("JSON.stringify([...document.querySelectorAll('.agent-switch-menu button')].map(b=>[b.textContent,b.getAttribute('aria-checked'),b.disabled]))");const before=await structure();
   for(const theme of ['light','dark']){
@@ -76,7 +79,13 @@ app.whenReady().then(async()=>{
   await wait(()=>js("!document.querySelector('[aria-label=\"选择 Agent\"]').disabled"),'idle');
   await js("document.querySelector('[aria-label=\"选择 Agent\"]').click()");assert.equal(await js("document.querySelector('[data-backend=acp]').disabled"),true,'unconfigured custom connection cannot be selected');assert.equal(await js("document.querySelector('[data-backend=codex]').disabled"),!settings.read(project,process.env.CODENODE_USER_DATA_DIR).availability.codex.installed);
   assert.equal(await js("!!document.querySelector('.agent-switch-settings')"),false,'Agent list has no duplicate settings entry');await js("document.querySelector('[aria-label=\"全局设置\"]').click()");await wait(()=>js("!!document.querySelector('[aria-label=\"设置分类\"]')"),'global settings');
-  await js("[...document.querySelectorAll('[aria-label=\"设置分类\"] button')].find(b=>b.textContent==='Agent 连接').click()");await wait(()=>js("!!document.querySelector('[data-testid=backend-settings]')"),'Agent connection settings');
+  await js("[...document.querySelectorAll('[aria-label=\"设置分类\"] button')].find(b=>b.textContent==='模型与执行').click()");
+  const disclosure = title => `[...document.querySelectorAll('.settings-disclosure summary')].find(s => s.firstChild?.textContent === ${JSON.stringify(title)})`;
+  for (const title of ['高级设置', 'Agent 连接']) {
+    await wait(() => js(`!!(${disclosure(title)})`), title);
+    await js(`${disclosure(title)}.click()`);
+  }
+  await wait(()=>js("!!document.querySelector('[data-testid=backend-settings]')"),'Agent connection settings');
   assert.equal(await js('window.__codenodeSession.getState().streaming'),false);
   console.log('AGENT SWITCH UI: PASS (header placement, preview/confirmation, Escape, profile restoration, retained history/draft, running guard, custom connection setup, both themes)');
   console.log('PREVIEWS='+shots);app.quit();

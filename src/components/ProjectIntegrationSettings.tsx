@@ -1,3 +1,4 @@
+import { currentConversation } from '../lib/conversationThreads';
 import { useEffect, useState } from 'react';
 import { useProjectStore } from '../store/projectStore';
 import { useSessionStore } from '../store/sessionStore';
@@ -21,11 +22,11 @@ function ProjectIntegrations({ root }: { root: string }) {
   const available = Boolean(window.codenode?.trellisProject);
   const connected = project?.detected === true;
   const connecting = connectionPanel === 'open';
-  const checkProject = () => void refresh(root, useSessionStore.getState().memoryConversationId);
+  const checkProject = () => void refresh(root, currentConversation(useSessionStore.getState()));
 
   useEffect(() => {
     if (available && useTrellisStore.getState().root === root && !useTrellisStore.getState().loading) {
-      void refresh(root, useSessionStore.getState().memoryConversationId);
+      void refresh(root, currentConversation(useSessionStore.getState()));
     }
   }, [available, refresh, root]);
 

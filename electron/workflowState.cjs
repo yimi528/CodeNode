@@ -201,6 +201,7 @@ function transact(root, workflowId, request = {}) {
           record.phase = finalOk ? 'done' : 'failed';
           record.output = request.output;
           record.completion = completion;
+          if (request.indexId) record.indexId = request.indexId;
           record.settledAt = new Date().toISOString();
           data.revision += 1;
           persist(file, data);
@@ -263,9 +264,15 @@ async function execute(root, workflowId, request, host) {
     } catch (error) {
       outcome = { ok: false, output: String((error && error.message) || error) };
     }
+    // Keep the attempt active until the worker verifies its checkout. The next
+    // stage cannot start while this attempt is still prepared.
+    let indexId = null;
+    if (host.captureArchitecture && ['stage', 'task', 'tool'].includes(node.type)) {
+      try { indexId = await host.captureArchitecture(); } catch { /* Older or unavailable source has no snapshot. */ }
+    }
     const settled = transact(root, workflowId, {
       action: 'settle', graph: request.graph, attemptId: prepared.attemptId,
-      ok: outcome.ok, output: outcome.output,
+      ok: outcome.ok, output: outcome.output, indexId,
     });
     if (!settled.ok) return { ok: false, error: '节点可能已执行，但结果未能持久化；后续节点已停止：' + settled.error };
     return { ok: true, executionOk: settled.executionOk === true, output: outcome.output, completion: settled.completion, state: settled.state };

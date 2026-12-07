@@ -1,3 +1,4 @@
+import { mainThread, firstThread, belongsTo, type ConversationThread } from '../lib/conversationThreads';
 import { create } from 'zustand';
 import { useGraphStore } from './graphStore';
 import { useProjectStore } from './projectStore';
@@ -53,6 +54,10 @@ export interface ProgressState {
 }
 
 interface SessionState {
+  threadId: string;
+  threads: ConversationThread[];
+  pendingThread: ConversationThread | null;
+  patchThread: (id: string, patch: Partial<Omit<ConversationThread, 'id'>>) => void;
   sessions: Record<string, SessionCanvas>;
   order: string[];
   activeId: string | null;
@@ -67,13 +72,9 @@ interface SessionState {
   current: () => SessionCanvas | null;
   /** 新建项目：创建画布1（对话根），并把灵魂问候写入全局对话 */
   initProject: (greeting?: string, soulPrompt?: string) => void;
-  /** 每条用户指令开始时：把上一个画布标记完成，新建下一个空白画布并切换 */
-  beginWorkSession: (prompt: string) => void;
-  /** 用户手动新建空白画布 */
   newCanvas: () => void;
-  newConversation: (options?: { preserveDraft?: boolean }) => void;
-  draftRevision: number;
-  newConversationPending: boolean;
+  legacySessions: unknown[];
+  contextUsed: number | null;
   /** 直接在当前画布上阅读并制作（不新建画布） */
   startOnCurrent: (prompt: string) => void;
   switchSession: (id: string) => void;
@@ -84,8 +85,8 @@ interface SessionState {
   restoreSessions: (list: SessionCanvas[], messages?: SessionMsg[], activeId?: string | null, memoryConversationId?: string, memoryTaskEpoch?: number) => void;
 
   getDocument: () => SessionDoc;
-  pushUser: (content: string, attachments?: SessionMsg['attachments']) => void;
-  beginTurn: () => void;
+  pushUser: (content: string, attachments?: SessionMsg['attachments'], nodeId?: string) => void;
+  beginTurn: (nodeId?: string) => void;
   updateMessage: (index: number, patch: Partial<SessionMsg>) => void;
   updateRun: (runId: string, patch: Partial<SessionMsg['run']>) => void;
   streamDelta: (d: {
@@ -200,8 +201,10 @@ function validMemoryConversationId(value: string | undefined): boolean {
 }
 
 export const useSessionStore = create<SessionState>((set, get) => ({
-  draftRevision: 0,
-  newConversationPending: false,
+  pendingThread: null, threadId: mainThread, threads: [firstThread()],
+  patchThread: (id, patch) => set(state => state.pendingThread?.id === id ? { pendingThread: { ...state.pendingThread, ...patch } } : { threads: state.threads.map(thread => thread.id === id ? { ...thread, ...patch } : thread) }),
+  legacySessions: [],
+  contextUsed: null,
   sessions: {},
   order: [],
   activeId: null,
@@ -237,7 +240,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     };
     const messages: SessionMsg[] = [];
     set({
-      sessions: { [id]: first },
+      pendingThread: null, threadId: mainThread, threads: [firstThread()], legacySessions: [], contextUsed: null, sessions: { [id]: first },
       order: [id],
       activeId: id,
       memoryConversationId: uid('memory'),
@@ -251,35 +254,6 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       progress: null,
     });
     loadGraph(emptyDoc());
-  },
-
-  beginWorkSession: (prompt) => {
-    get().syncActiveGraph();
-    const s = get();
-    let sessions = { ...s.sessions };
-    const order = [...s.order];
-    if (s.activeId) {
-      const active = s.sessions[s.activeId];
-      if (active) sessions[active.id] = { ...active, status: 'completed' };
-    }
-    const id = uid('canvas');
-    const usedLabels = new Set(Object.values(sessions).filter(canvas => !canvas.archived).map(canvas => canvas.label));
-    let number = 1;
-    while (usedLabels.has('画布' + number)) number++;
-    const label = '画布' + number;
-    const blank: SessionCanvas = {
-      id,
-      label,
-      prompt: prompt || '',
-      doc: emptyDoc(),
-      status: 'active',
-      createdAt: Date.now(),
-      nodeCount: 0,
-    };
-    sessions = { ...sessions, [id]: blank };
-    order.push(id);
-    loadGraph(blank.doc);
-    set({ newConversationPending: false, sessions, order, activeId: id, memoryConversationId: s.memoryConversationId || uid('memory'), activePlanSessionId: id, streaming: false, progress: null, plan: null, planUpdatedAt: null, planRunId: null });
   },
 
   setArchived: (id, archived) => {
@@ -317,7 +291,6 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     const savedPlan = s.plansBySessionId[id] || null;
     set({
       activeId: id,
-      newConversationPending: false,
       messages: target.messages || s.messages,
       memoryConversationId: target.memoryConversationId || s.memoryConversationId,
       activePlanSessionId: id,
@@ -338,6 +311,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   },
 
   restoreSessions: (list, messages, activeId, memoryConversationId, memoryTaskEpoch) => {
+    set({ pendingThread: null, threadId: mainThread, threads: [firstThread()] });
     const stableMemoryId = validMemoryConversationId(memoryConversationId)
       ? String(memoryConversationId) : uid('memory');
     const taskEpoch = Number.isInteger(memoryTaskEpoch) && Number(memoryTaskEpoch) >= 0
@@ -380,25 +354,13 @@ export const useSessionStore = create<SessionState>((set, get) => ({
 
   getDocument: () => snapshotGraph(),
 
-  newConversation: (options) => {
-    if (get().streaming) return;
-    get().syncActiveGraph();
-    loadGraph(emptyDoc());
-    set(state => ({ activeId: null, activePlanSessionId: null, messages: [], progress: null, plan: null, planUpdatedAt: null, planRunId: null, intentVerdict: null, memoryConversationId: uid('memory'), memoryTaskEpoch: state.memoryTaskEpoch + 1, draftRevision: state.draftRevision + (options?.preserveDraft ? 0 : 1), newConversationPending: true }));
-  },
-
   newCanvas: () => {
-    set((s) => ({ memoryTaskEpoch: s.memoryTaskEpoch + 1 }));
-    get().beginWorkSession('');
+    if (!get().current()) get().initProject();
   },
 
   startOnCurrent: (prompt) => {
-    let active = get().current();
-    if (!active) {
-      const existing = get().newConversationPending ? null : get().order.find(id => !get().sessions[id]?.archived);
-      if (existing) get().switchSession(existing); else get().newCanvas();
-      active = get().current();
-    }
+    get().newCanvas();
+    const active = get().current();
     if (!active) return;
     // 直接在当前画布上阅读并制作
     set((s) => ({
@@ -411,16 +373,20 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     }));
   },
 
-  pushUser: (content, attachments) => {
+  pushUser: (content, attachments, nodeId) => {
     set((s) => ({
-      messages: [...s.messages, { role: 'user', content, ...(attachments && attachments.length ? { attachments } : {}) }],
+      ...(!nodeId && s.pendingThread && s.pendingThread.id === s.threadId ? {
+        threads: [...s.threads, { ...s.pendingThread, title: (content.trim() || attachments?.[0]?.name || '附件').replace(/\s+/g, ' ').slice(0,64) }],
+        pendingThread: null,
+      } : {}),
+      messages: [...s.messages, { role: 'user', threadId: nodeId ? undefined : s.threadId, nodeId, content, ...(attachments && attachments.length ? { attachments } : {}) }],
     }));
   },
 
-  beginTurn: () => {
+  beginTurn: (nodeId) => {
     set((s) => ({
       streaming: true,
-      messages: [...s.messages, { role: 'assistant', content: '', status: 'running', tools: [] }],
+      messages: [...s.messages, { role: 'assistant', threadId: nodeId ? undefined : s.threadId, nodeId, content: '', status: 'running', tools: [] }],
     }));
   },
 
@@ -438,16 +404,11 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     if (d.kind === 'done') return;
     if (d.kind === 'model' && d.document?.root) { get().applyAgentDoc(d.document); return; }
     if (d.kind === 'backend_approval') return; // The existing approval dialog owns the user interaction.
-    if (['backend_content', 'backend_info', 'backend_terminal'].includes(d.kind || '')) {
-      const messages = s.messages.slice();
-      const at = messages.map(message => message.role).lastIndexOf('assistant');
-      if (at >= 0) {
-        const previous = messages[at].backendEvents || [];
-        const events = d.kind === 'backend_terminal' ? previous.filter(e => e.terminalId !== d.terminalId) : previous;
-        messages[at] = { ...messages[at], backendEvents: [...events, { ...d, kind: d.kind || 'backend_info' }].slice(-100) };
-      }
-      set({ messages }); return;
+    if (d.kind === 'context_usage') {
+      if (Number.isSafeInteger(d.tokens) && Number(d.tokens) >= 0) set({ contextUsed: d.tokens });
+      return;
     }
+    if (['backend_info', 'backend_terminal', 'backend_content'].includes(d.kind || '')) return;
     if (d.kind === 'backend_diff' || d.kind === 'backend_changes') {
       const messages = s.messages.slice();
       const at = messages.map(message => message.role).lastIndexOf('assistant');
@@ -602,13 +563,17 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       // 会接在半截后面，用户看到两遍开头。
       last.content = '';
       last.contentRevision = (last.contentRevision || 0) + 1;
-      last.reasoning = '';
-      last.tools = [];
+      if (d.reason !== 'next_assistant_message') {
+        last.reasoning = '';
+        last.tools = [];
+      }
     }
     if (outcome.toolCalls) {
-      const list = (outcome.toolCalls as { id?: string; name?: string; args?: unknown }[]).map((t) => ({
+      const list = (outcome.toolCalls as ToolRecord[]).map((t) => ({
         id: t.id,
+        callId: t.callId,
         name: t.name || 'tool',
+        kind: t.kind,
         args: t.args,
       }));
       last.tools = mergeTools(last.tools || [], list);
@@ -664,10 +629,13 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     if (!text) return;
     const s = get();
     // 幂等：同一份信封重复到达（续跑重放 / delta 与结果双路径）不叠第二张卡
-    if (s.messages.some((m) => m.compaction && m.content === text)) return;
-    const msgs: SessionMsg[] = s.messages.map((m) => ({ ...m, compacted: true }));
-    msgs.push({
-      role: 'system',
+    const owner = s.messages[s.messages.length - 1];
+    const nodeId = owner?.nodeId;
+    const threadId = owner?.threadId || mainThread;
+    if (s.messages.some((m) => belongsTo(m, threadId, nodeId) && m.compaction && m.content === text)) return;
+    const msgs: SessionMsg[] = s.messages.map((m) => belongsTo(m, threadId, nodeId) ? { ...m, compacted: true } : m);
+    msgs.splice(s.streaming && msgs[msgs.length - 1]?.role === 'assistant' ? msgs.length-1 : msgs.length, 0, {
+      nodeId, threadId, role: 'system',
       content: text,
       status: 'done',
       compaction: true,
@@ -714,7 +682,9 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       doc: clean,
       nodeCount: countNodes(clean),
     };
+    const selected = useGraphStore.getState().selectedId;
     loadGraph(clean);
+    if (selected && clean.root.nodes.some(node => node.id === selected)) useGraphStore.getState().setSelectedId(selected);
     const edgeIds = clean.root.edges.map((e) => e.id).filter(Boolean);
     const next = edgeIds.length ? { edgeIds, index: 0, running: true } : null;
     set({ sessions, progress: next });
@@ -784,21 +754,19 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     });
   },
 
-  reset: () => set({ sessions: {}, order: [], activeId: null, memoryConversationId: '', memoryTaskEpoch: 0, activePlanSessionId: null, plansBySessionId: {}, streaming: false, messages: [], progress: null, plan: null, planUpdatedAt: null, intentVerdict: null, intentUpdatedAt: null, intentRunId: null }),
+  reset: () => set({ pendingThread: null, threadId: mainThread, threads: [firstThread()], legacySessions: [], contextUsed: null, sessions: {}, order: [], activeId: null, memoryConversationId: '', memoryTaskEpoch: 0, activePlanSessionId: null, plansBySessionId: {}, streaming: false, messages: [], progress: null, plan: null, planUpdatedAt: null, intentVerdict: null, intentUpdatedAt: null, intentRunId: null }),
 }));
 
 /** 合并工具记录：流式增量按 id 去重（同一调用多次 chunk 只算一条）；最终结果按 name+args 回填到未定结果条目，保留每次真实调度 */
 function mergeTools(current: ToolRecord[], incoming: ToolRecord[]): ToolRecord[] {
   const next = current.map((t) => ({ ...t }));
   for (const t of incoming) {
-    if (t.id) {
-      const idx = next.findIndex((x) => x.id === t.id);
-      if (idx >= 0) next[idx] = { ...next[idx], ...t };
-      else next.push(t);
-      continue;
+    const id = t.callId || t.id;
+    let idx = id ? next.findIndex(x => (x.callId || x.id) === id) : -1;
+    if (idx < 0) {
+      const key = (x: ToolRecord) => x.name + '|' + JSON.stringify(x.args || '');
+      idx = next.findIndex(x => (!id || !(x.callId || x.id)) && x.ok === undefined && key(x) === key(t));
     }
-    const key = (x: ToolRecord) => x.name + '|' + JSON.stringify(x.args || '');
-    const idx = next.findIndex((x) => key(x) === key(t) && x.ok === undefined);
     if (idx >= 0) next[idx] = { ...next[idx], ...t };
     else next.push(t);
   }

@@ -42,7 +42,7 @@ function normalizeAcp(input) {
     return { name: server.name, command: server.command, args: server.args, env: [] };
   });
   if (new Set(mcpServers.map(x => x.name)).size !== mcpServers.length) throw new Error('MCP 名称重复');
-  return { authMethodId: String(input.authMethodId || '').slice(0, 200), modeId: String(input.modeId || '').slice(0, 200), configValues, mcpServers, codeNodeTools: input.codeNodeTools === true };
+  return { authMethodId: String(input.authMethodId || '').slice(0, 200), modeId: String(input.modeId || '').slice(0, 200), configValues, mcpServers, ...(input.codeNodeTools == null ? {} : { codeNodeTools: input.codeNodeTools === true }) };
 }
 function fileFor(root, userData, scope) {
   if (scope === 'project') {
@@ -96,13 +96,22 @@ function conversationBinding(root,conversationId){
  return binding&&typeof binding.epoch==='string'?{epoch:binding.epoch,settings:normalize(binding.settings)}:null;
 }
 
+// Conversations keep their runtime and model, but each new turn uses the
+// current workspace permission for that backend.
+function workspaceSessionSettings(backend, session) {
+  if (!session) return session;
+  const profile = backend.settings.backend === session.backend ? backend.settings : backend.profiles[session.backend];
+  const sandbox = profile?.sandbox ?? backend.machine.sandbox;
+  return session.sandbox === sandbox ? session : { ...session, sandbox };
+}
+
 function readForSession(root, userData, sessionId, conversationId) {
   const backend = read(root, userData);
   const binding = conversationBinding(root, conversationId || sessionId);
   const prior = root && sessionId
     ? require('./runExternal.cjs').previousSession(root, String(sessionId), { conversationId, epoch: binding?.epoch })
     : null;
-  return { ...backend, sessionSettings: prior?.session?.adapterSettings || binding?.settings };
+  return { ...backend, sessionSettings: workspaceSessionSettings(backend, prior?.session?.adapterSettings || binding?.settings) };
 }
 
 function applyComposerOverrides(current, overrides) {
@@ -114,4 +123,4 @@ function applyComposerOverrides(current, overrides) {
   });
 }
 
-module.exports = { config, normalize, read, write, conversationBinding, readForSession, applyComposerOverrides };
+module.exports = { config, normalize, read, write, conversationBinding, readForSession, workspaceSessionSettings, applyComposerOverrides };

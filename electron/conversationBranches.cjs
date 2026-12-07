@@ -86,7 +86,7 @@ function contextOf(input) {
   const context = JSON.parse(redact(raw));
   if (!Array.isArray(context.messages)) context.messages = [];
   // Recover a conversation view; backend session IDs and approval tokens are never copied.
-  return { messages: context.messages, label: String(context.label || '').slice(0, 200), graph: context.graph || { nodes: [], edges: [] }, sessions: context.sessions || {}, order: context.order || [], activeId: context.activeId || null, projectFile: context.projectFile || null };
+  return { messages: context.messages, label: String(context.label || '').slice(0, 200), graph: context.graph || { nodes: [], edges: [] }, sessions: context.sessions || {}, ...(Array.isArray(context.legacySessions) && context.legacySessions.length ? {legacySessions:context.legacySessions} : {}), order: context.order || [], activeId: context.activeId || null, projectFile: context.projectFile || null };
 }
 async function list(root, options) {
   const owner = await ownerOf(root, options), state = projection(owner);

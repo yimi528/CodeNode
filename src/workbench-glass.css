@@ -93,7 +93,8 @@
 }
 .glass-theme.ui-clean .toolbar .workbench-view-switch button {
   min-height: 27px;
-  padding: 4px clamp(8px, 1.25vw, 17px);
+  width:34px;
+  padding:4px;
   border: 0;
   border-radius: 999px;
   color: var(--glass-muted);
@@ -185,9 +186,15 @@
   color: var(--glass-text);
 }
 
-@container workspace (max-width: 470px) {
-  .workspace-main .toolbar-save-state:not(.state-error) { position: absolute; clip-path: inset(50%); }
+/* Keep replay filters clear even when the project path in the toast is long. */
+.app-workbench-status[data-replay="true"] .status-toast:not(:empty) {
+  order: 1; margin-inline: auto 0; max-width: min(52%, 480px);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none;
 }
+@media (max-width: 720px) {
+  .app .app-workbench-status[data-replay="true"] { inset: 0 0 auto; }
+}
+
 @media (max-width: 600px) {
   .glass-theme.ui-clean .project-navigation {
     background: var(--glass-sheet);
@@ -200,4 +207,11 @@
   .glass-theme.ui-clean .project-navigation,
   .workbench-view-switch,
   .workspace-canvas :is(.canvas-view-strip, .canvas-quick-actions) { backdrop-filter: none; }
+}
+
+:is(.workbench-view-switch,.arch-tools,.stage-orientation) .canvas-icon-button { position:relative }
+:is(.workbench-view-switch,.arch-tools,.stage-orientation) .canvas-icon-button:focus-visible::after {
+  content:attr(title); position:absolute; top:calc(100% + 5px); right:0; z-index:5;
+  padding:4px 7px; border-radius:5px; background:var(--glass-text); color:var(--glass-sheet);
+  white-space:nowrap; font:12px/1.4 system-ui; pointer-events:none;
 }

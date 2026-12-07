@@ -2,7 +2,7 @@
 
 [English](backends.md) · [简体中文](backends.zh-CN.md)
 
-CodeNode can run its own agent loop or hand the same conversation to an external agent over **ACP v1 (stdio)**. The UI, canvas workflows and Goal auto-advance all use this one execution chain; only the executor changes.
+CodeNode can run its own agent loop or hand the same conversation to an external agent over **ACP v1 (stdio)** or, for Muse Code, **MSP**. The UI, canvas workflows and Goal auto-advance all use this one execution chain; only the executor changes.
 
 ## Choosing an executor
 
@@ -12,11 +12,13 @@ At the top of the chat panel, pick the executor under **Chat / Agent name**.
 - Switching keeps the same conversation, messages, input draft and canvas — the next message is handled by the new agent.
 - The entry is disabled while a run or a switch is in progress.
 - The menu is for switching only (no duplicate connection settings) and marks the current agent with a checkmark.
-- Entries whose local launch command is missing or unconfigured are greyed out as "unavailable". That check is command probing only — no model request. Full connection tests live in Settings.
+- A greyed-out entry shows which local command is missing or needs configuring. The menu checks whether CodeNode can find the command. Use **Check current configuration** in settings to test the protocol connection.
 - A quick switch with a project open saves the choice for that project; without a project it saves the machine default.
 - Each agent remembers its own connection configuration and restores the existing command, arguments, model and ACP settings when you switch back. Advanced settings can change the configuration scope, and a project can follow the machine settings.
 
-Connection paths, arguments, authentication and MCP are configured in **Settings → Agent connection**.
+Connection paths, arguments, authentication and MCP are configured in **Settings → Models and execution → Advanced settings → Agent connection**.
+
+**Already have the MiniMax Code desktop app?** CodeNode starts a separate process with `mcode acp`. Run `mcode --version` in a terminal to check for the CLI. If the command is missing, follow the [official CLI installation guide](https://github.com/MiniMax-AI/minimax-code/blob/main/docs/installation.md). If it works in the terminal but the menu still reports a missing command, choose MiniMax Code in Agent connection settings, enter the absolute path to `mcode` as the executable and `["acp"]` as the arguments. Check the configuration, then save it.
 
 | Backend | Installed launch command | Default arguments |
 | --- | --- | --- |

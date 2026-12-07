@@ -46,23 +46,33 @@ export default function GoalDraftPanel({ root, initialObjective, onCreated, onCa
     if (event.key === 'Escape' && !busy) { event.preventDefault(); onCancel(); }
   }}>
     <form onSubmit={event => { event.preventDefault(); void create(); }}>
-      <header>
-        <input className="overview-goal-name" aria-label="Goal 标题" value={title} placeholder="新建目标" maxLength={300} autoFocus onChange={event => setTitle(event.target.value)} />
-        <button type="button" aria-label="关闭目标编辑" disabled={busy} onClick={onCancel}>取消</button>
-      </header>
-      <div className="overview-editor-scroll goal-control-body goal-create-form">
-        <label>希望完成什么<textarea aria-label="Goal 目标" value={objective} onChange={event => setObjective(event.target.value)} placeholder="说明希望得到的结果" rows={3} /></label>
-        <label>怎样算完成<textarea aria-label="验收条件" value={criteria} onChange={event => setCriteria(event.target.value)} placeholder="每行一条完成标准" rows={3} /></label>
+      <div className="goal-create-form draft-fields">
+        <label className="draft-title">目标名称
+          <input aria-label="Goal 标题" value={title} placeholder="例如：给任务列表加上搜索" maxLength={300} required autoFocus onChange={event => setTitle(event.target.value)} />
+        </label>
+        <div className="draft-columns">
+          <label>预期成果 <small>选填</small>
+            <textarea aria-label="Goal 目标" value={objective} onChange={event => setObjective(event.target.value)} placeholder="希望得到什么结果？" rows={3} />
+          </label>
+          <label>验收条件
+            <textarea aria-label="验收条件" value={criteria} onChange={event => setCriteria(event.target.value)} placeholder="每行写一条，例如：输入关键词后只显示匹配的任务" rows={3} required />
+          </label>
+        </div>
         <details className="goal-create-advanced">
-          <summary>范围与预算（可选）</summary>
-          <textarea aria-label="Goal 范围" value={scope} onChange={event => setScope(event.target.value)} placeholder="包含的范围" rows={2} />
-          <textarea aria-label="Goal 排除项" value={exclusions} onChange={event => setExclusions(event.target.value)} placeholder="不包含的内容" rows={2} />
-          <input aria-label="Goal Token 预算" type="number" min="1" value={maxTokens} onChange={event => setMaxTokens(event.target.value)} placeholder="Token 上限（可选）" />
-          <input aria-label="Goal 费用预算 USD" type="number" min="0" step="any" value={maxCost} onChange={event => setMaxCost(event.target.value)} placeholder="费用上限 USD（可选）" />
+          <summary>范围与预算 <small>选填</small></summary>
+          <div className="draft-columns">
+            <label>包含范围<textarea aria-label="Goal 范围" value={scope} onChange={event => setScope(event.target.value)} rows={2} /></label>
+            <label>排除项<textarea aria-label="Goal 排除项" value={exclusions} onChange={event => setExclusions(event.target.value)} rows={2} /></label>
+            <label>Token 上限<input aria-label="Goal Token 预算" type="number" min="1" value={maxTokens} onChange={event => setMaxTokens(event.target.value)} /></label>
+            <label>费用上限（USD）<input aria-label="Goal 费用预算 USD" type="number" min="0" step="any" value={maxCost} onChange={event => setMaxCost(event.target.value)} /></label>
+          </div>
         </details>
         {error && <p role="alert">{error}</p>}
-        <button className="goal-create-submit" type="submit" disabled={busy || !title.trim() || !criteria.trim()}>{busy ? '创建中…' : '创建目标'}</button>
       </div>
+      <footer className="draft-actions">
+        <button type="button" aria-label="关闭目标编辑" disabled={busy} onClick={onCancel}>取消</button>
+        <button className="goal-create-submit" type="submit" disabled={busy || !title.trim() || !criteria.trim()}>{busy ? '创建中…' : '创建目标'}</button>
+      </footer>
     </form>
     {resizeHandle}
   </section>;

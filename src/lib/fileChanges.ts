@@ -1,4 +1,4 @@
-import type { ToolRecord } from '../types';
+import type { SessionMsg, ToolRecord } from '../types';
 
 type Data = Record<string, unknown>;
 export type FileReview = { diff: string; added?: number; removed?: number; truncated: boolean };
@@ -37,4 +37,18 @@ export function summarizeFileChanges(tools: ToolRecord[], observed: string[] = [
   }
   for (const path of observed) if (!unchanged.has(path.replace(/\\/g, '/').replace(/^\.\//, ''))) add(path);
   return [...files.values()];
+}
+
+export function messageFileChanges(message: SessionMsg) {
+  const scanned = message.backendChanges?.files || [];
+  // Older sessions also copied fingerprint-only observations into editedFiles.
+  const patchPaths = (message.backendDiff || '').split('\n')
+    .filter(line => line.startsWith('+++ ') || line.startsWith('--- '))
+    .map(line => line.slice(4).replace(/\\/g, '/'));
+  const scanOnly = new Set(scanned.filter(file =>
+    /\.cnode$/i.test(file.path) && !file.agentReported &&
+    !patchPaths.some(path => path === file.path || path.endsWith('/' + file.path))
+  ).map(file => file.path));
+  const paths = [...(message.editedFiles || []), ...scanned.map(file => file.path)];
+  return summarizeFileChanges(message.tools || [], paths.filter(path => !scanOnly.has(path)));
 }

@@ -49,6 +49,7 @@ function readStageEvidence(root, workflowId, attempt, inputs) {
   const checks = Array.isArray(finish?.codeVerification?.checks) ? finish.codeVerification.checks : [];
   return {
     attemptId: attempt.id,
+    indexId: attempt.indexId || null,
     runId,
     phase: attempt.phase,
     output: attempt.output || '',

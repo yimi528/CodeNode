@@ -45,7 +45,10 @@ async function exercise(root, window) {
   await window.__codenodeProject.getState().loadRoot(root, null, []);
   ui.getState().updatePreferences({ workbenchView: 'conversation', conversationOpen: true });
   session.getState().startOnCurrent('');
-  const firstId = session.getState().activeId;
+  const first = session.getState().current();
+  const firstId = first.id;
+  const secondId = 'legacy-second';
+  session.getState().restoreSessions([first, { ...first, id: secondId, label: '第二个会话' }], [], firstId);
   await waitFor(() => select('.canvas-wrap') && select('.pp-composer') && !select('.startup-splash'), 'workbench did not render');
   check(!preview().length && !select('.ap-plan'), 'empty plan should not reserve space');
 
@@ -107,7 +110,7 @@ async function exercise(root, window) {
   await waitFor(() => !active(), 'interrupted work is still animating');
   check(select('.wf-plan-status[data-status="in_progress"]').textContent.includes('已暂停'), 'interrupted task appears to be running');
 
-  session.getState().beginWorkSession('第二个会话');
+  session.getState().switchSession(secondId);
   await waitFor(() => preview().length === 0, 'old plan leaked into new conversation');
   emitPlan([{ ...verify, status: 'blocked', reason: '缺少输入' }], firstId);
   check(!preview().length, 'background plan replaced the selected conversation');
@@ -124,7 +127,7 @@ async function exercise(root, window) {
   const styledTask = select('[data-id="legacy-plan"] .wf-node');
   check(styledTask.querySelector('.wf-node-kind').textContent === '◆' &&
     window.getComputedStyle(styledTask).borderLeftColor === 'rgb(59, 130, 246)', 'task node did not pick up the reference shape and accent');
-  check(!!styledTask.querySelector('textarea.wf-node-prompt'), 'reference styling removed the editable task prompt');
+  check(styledTask.querySelector('.wf-node-prompt')?.textContent === verify.step, 'task prompt preview did not match the saved instruction');
   emitPlan([{ ...verify, status: 'completed' }]);
   await waitFor(() => statuses().join() === 'completed', 'completed status not displayed');
 

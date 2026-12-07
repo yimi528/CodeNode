@@ -43,6 +43,16 @@ app.whenReady().then(async () => {
     await js(`window.__codenodeUi.getState().updatePreferences({autoSaveEnabled:false});window.__codenodeProject.getState().loadRoot(${JSON.stringify(root)})`);
     await wait('!!document.querySelector(".pp-input")', 'composer');
     await js(`window.__toolRequests=[];window.codenode.onToolRequest(request=>window.__toolRequests.push(request.type));window.__codenodeSession.getState().newCanvas()`);
+    const showReply = extra => js(`window.__codenodeSession.setState({messages:[{role:'assistant',status:'done',content:'你好！',...${JSON.stringify(extra)}}]})`);
+    await showReply({ editedFiles: ['workflow.cnode'], backendChanges: { files: [{ path: 'workflow.cnode', kind: 'modified' }] } });
+    await wait('document.querySelector(".cs-msg-agent")?.textContent.includes("你好！")', 'greeting');
+    assert.equal(await js('!!document.querySelector(".file-changes-card")'), false);
+    fs.writeFileSync(path.join(root, 'sample.txt'), 'sample content');
+    await showReply({ editedFiles: ['sample.txt'] });
+    await wait('document.querySelector(".file-changes-summary")?.textContent.includes("已修改 sample.txt打开文件")', 'single file summary');
+    await js('document.querySelector(".file-changes-summary").click()');
+    await wait('window.__codenodeProject.getState().selected?.relPath === "sample.txt"', 'open changed file');
+    await js('window.__codenodeUi.getState().setSideTab("agent");window.__codenodeSession.setState({messages:[]})');
     scripted = installScriptedModel([
       { toolCalls: [
         { name: 'write_file', args: { path: 'src/a.ts', content: 'export const value = 1;\n' } },

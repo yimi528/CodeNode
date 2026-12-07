@@ -163,7 +163,7 @@ async function runScripted(withSteer) {
   check('[C] preload 暴露 steerAgent', /steerAgent:\s*\(requestId, text\)/.test(preloadSrc));
   check('[C] IPC 白名单登记 agent:steer', whitelist.includes("'agent:steer'"));
   check('[C] 前端 store 有 steer 动作（accept/拒绝都如实返回）', /steer:\s*async/.test(chatStore));
-  check('[C] 界面上有插话入口（运行中才出现）', panel.includes('pp-steer-input') && panel.includes('pp-steer-send'));
+  check('[C] 界面上有插话入口（运行中才出现）', panel.includes('canSteer ? steer() : send()') && !panel.includes('pp-steer-input'));
 
   for (const dir of [noSteer.root, withSteer.root]) {
     try {

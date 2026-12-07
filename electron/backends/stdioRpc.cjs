@@ -84,13 +84,17 @@ function resolveCommand(command, roots = commandRoots()) {
     const resolved = resolveInDir(name, dir);
     if (resolved) return resolved;
   }
+  if (command === 'mcode' && process.platform !== 'win32') {
+    const resolved = resolveInDir(command, path.join(os.homedir(), '.minimax-code', 'bin'));
+    if (resolved) return resolved;
+  }
   throw new Error('未找到程序：' + command + (names.length > 1 ? '（别名 ' + names.slice(1).join('、') + ' 也不存在）' : ''));
 }
 function pathIsAbsolute(value) { return require('path').isAbsolute(value); }
 
 class StdioRpc extends EventEmitter {
   constructor(command, args, cwd, options = {}) {
-    super(); this.pending = new Map(); this.sequence = 0; this.closed = false; this.buffer = ''; this.stderrTail=[];
+    super(); this.pending = new Map(); this.sequence = 0; this.closed = false; this.buffer = ''; this.stderrTail=[]; this.on('stderr', value => console.warn('[Agent stderr]', value));
     this.protocolStarted = false; this.stdoutPreamble = []; this.stdoutPreambleBytes = 0;
     this.child = null; this.spawnError = null;
     this.shutdown = null;
@@ -118,7 +122,7 @@ class StdioRpc extends EventEmitter {
       this.child.stdout.setEncoding('utf8'); this.child.stdout.on('data', chunk => this.receive(chunk));
       this.child.stderr.on('data', chunk => {const value=String(redact(String(chunk)));this.stderrTail.push(value.slice(-4000));if(this.stderrTail.length>8)this.stderrTail.shift();this.emit('stderr',value.slice(-4000));});
       this.child.on('error', error => { this.spawnError = error; this.disconnected(error); });
-      this.child.on('close', (code, signal) => this.disconnected(new Error('Agent 进程退出 (' + (signal || code) + ')'+(this.stderrTail.length?'：'+this.stderrTail.join('\n'):''))));
+      this.child.on('close', (code, signal) => this.disconnected(new Error('Agent 进程退出 (' + (signal || code) + ')')));
       this.child.stdin.on('error', error => this.disconnected(error));
     })();
   }
@@ -129,8 +133,7 @@ class StdioRpc extends EventEmitter {
       const id = ++this.sequence;
       const timer = setTimeout(() => {
         this.pending.delete(String(id));
-        const diagnostic=this.stderrTail.slice(-3).join('\n').slice(-1200);
-        reject(new Error('Agent 请求超时：' + method + (diagnostic?'；最近输出：'+diagnostic:'')));
+        reject(new Error('Agent 请求超时：' + method));
       }, timeout);
       this.pending.set(String(id), { resolve, reject, timer, method });
       this.send({ jsonrpc: '2.0', id, method, params: params || {} }).catch(error => {
