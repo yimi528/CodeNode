@@ -3,8 +3,7 @@ import { useProjectStore } from '../store/projectStore';
 import { useSessionStore } from '../store/sessionStore';
 import { useUiStore } from '../store/uiStore';
 import { CanvasIcon } from './CanvasIcons';
-import { openProject, openRecentProject } from '../lib/projectActions';
-import { forgetRecentProject } from '../lib/recentProjects';
+import { openProject, openRecentProject, removeSidebarProject } from '../lib/projectActions';
 import { archiveConversation } from '../lib/chatArchive';
 import { useSending } from '../lib/useSending';
 import { createConversation, showConversation } from '../lib/createConversation';
@@ -42,6 +41,7 @@ export default function ProjectNavigation() {
   const root = useProjectStore(s => s.root);
   const projectError = useProjectStore(s => s.error);
   const streaming = useSessionStore(s => s.streaming);
+  const sending = useSending();
   const open = useUiStore(s => s.navigationOpen);
   const width = useUiStore(s => s.navigationWidth);
   const setWidth = useUiStore(s => s.setNavigationWidth);
@@ -131,7 +131,7 @@ export default function ProjectNavigation() {
             <details className="project-row-menu"><summary aria-label={`${name} 项目菜单`} title="更多项目操作"><CanvasIcon name="more" /></summary><div onClick={event => event.currentTarget.parentElement?.removeAttribute('open')}>
               <button onClick={() => changeMeta(key, { pinned: !pinned })}>{pinned ? '取消置顶' : '置顶'}</button>
               <button onClick={() => setRenaming(key)}>重命名</button>
-              <button onClick={() => { changeMeta(key, { hidden: true }); forgetRecentProject(project); }}>从侧栏移除</button>
+              <button disabled={busy || (current && (sending || streaming))} onClick={() => void removeSidebarProject(project)}>从侧栏移除</button>
             </div></details>
           </div>
           {current && <ProjectChats />}

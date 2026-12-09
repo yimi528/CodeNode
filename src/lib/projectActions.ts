@@ -4,7 +4,8 @@ import { useUiStore } from '../store/uiStore';
 import { useSessionStore } from '../store/sessionStore';
 import { useCheckpointStore, type Checkpoint } from '../store/checkpointStore';
 import { useProjectSaveStore } from '../store/projectSaveStore';
-import { loadRecentProjects, rememberRecentProject, sameRecentProject } from './recentProjects';
+import { isSending } from '../store/chatStore';
+import { forgetRecentProject, loadRecentProjects, rememberRecentProject, sameRecentProject } from './recentProjects';
 import type { Graph, SessionCanvas, SessionDoc, SessionMsg } from '../types';
 
 const LAST_ROOT_KEY = 'codenode.lastProjectRoot';
@@ -245,6 +246,33 @@ async function enterProject(root: string, file: string | null, data?: LoadedProj
   if (file) localStorage.setItem(LAST_FILE_KEY, file);
   else localStorage.removeItem(LAST_FILE_KEY);
   rememberRecentProject({ root, file });
+  return true;
+}
+
+export async function removeSidebarProject(project: { root: string; file?: string }): Promise<boolean> {
+  const root = useProjectStore.getState().root;
+  if (root && sameRecentProject(project, { root })) {
+    return runProjectSwitch(async () => {
+      if (isSending() || !await canLeaveProject() || isSending()) return false;
+
+      // Detach the save target before clearing the stores watched by autosave.
+      useProjectStore.setState(useProjectStore.getInitialState());
+      useSessionStore.setState(useSessionStore.getInitialState());
+      useGraphStore.setState(useGraphStore.getInitialState());
+      useCheckpointStore.setState({ projectRoot: null, items: [] });
+      const viewport = useUiStore.getInitialState().viewport;
+      useUiStore.setState({
+        sideTab: 'agent', sideOpen: false, dockOpen: false, editorTarget: null,
+        stageReplayOpen: false, stageReplayTarget: null, addMenu: null,
+        hoverScopeId: null, resumePlanNotice: null, viewport, pendingViewport: viewport,
+      });
+      localStorage.removeItem(LAST_FILE_KEY);
+      localStorage.removeItem(LAST_ROOT_KEY);
+      forgetRecentProject(project);
+      return true;
+    });
+  }
+  forgetRecentProject(project);
   return true;
 }
 

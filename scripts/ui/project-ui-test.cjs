@@ -79,6 +79,43 @@ app.whenReady().then(async () => {
 
     assert.ok(!agentView.crash, agentView.crash);
     assert.ok(agentView.panel?.width >= 260 && agentView.input?.height > 0, 'Agent panel and composer must be visible');
+    if (process.env.CODENODE_SIDEBAR_REMOVE_UI_TEST === '1') {
+      const js = code => win.webContents.executeJavaScript(code);
+      const remove = async file => {
+        const row = '.project-group[data-project-path=' + JSON.stringify(file) + ']';
+        await js(`document.querySelector(${JSON.stringify(row + ' summary')}).click()`);
+        await js(`[...document.querySelectorAll(${JSON.stringify(row + ' .project-row-menu button')})].find(b => b.textContent === '从侧栏移除').click()`);
+      };
+      await js(`window.__codenodeStore.getState().addNode({id:'keep',type:'task',position:{x:0,y:0},data:{label:'保留画布节点'}}); window.__codenodeSession.getState().pushUser('待归档消息')`);
+      const renderedNode = "document.querySelector('.react-flow__node[data-id=keep]')";
+      await waitFor(() => js(`!!${renderedNode}`), '原项目画布节点');
+      await remove(alternateFile);
+      assert.equal(await js('window.__codenodeProject.getState().root'), root);
+      assert.ok(await js(`!!${renderedNode}`));
+      await js("document.querySelector('.chat-archive-action').click()");
+      await waitFor(() => js("!document.querySelector('.chat-archive-action') && window.__codenodeUi.getState().toast?.includes('已归档')"), '归档完成');
+      await js("window.__codenodeProject.setState({dirty:true,draft:'文件草稿'});window.confirm=()=>false;void 0");
+      await remove(projectFile);
+      assert.equal(await js('window.__codenodeProject.getState().root'), root);
+      assert.ok(await js(`!!${renderedNode}`));
+      await js("window.confirm=()=>true;void 0");
+      await remove(projectFile);
+      await waitFor(() => js(`!window.__codenodeProject.getState().root && !${renderedNode} && !document.querySelector('.project-group')`), '退出项目后清空画布与侧栏');
+      assert.deepEqual(await js('window.__codenodeStore.getState().past'), []);
+      assert.deepEqual(await js('window.__codenodeSession.getState().messages'), []);
+      assert.equal((await js('window.codenode.listChatArchive()')).length, 1);
+      assert.equal(cnode.decodeCnode(fs.readFileSync(projectFile)).graph.nodes[0].id, 'keep');
+      win.webContents.reload();
+      await waitFor(() => js('window.__codenodeUi?.getState().booted && !!document.querySelector(".canvas-wrap")').catch(() => false), '重启工作台');
+      assert.equal(await js('window.__codenodeProject.getState().root'), null);
+      await js("document.querySelector('.workspace-open-folder').click()");
+      await waitFor(() => js('window.__codenodeProject.getState().projectFile === ' + JSON.stringify(projectFile)), '重新打开原工程');
+      await js("document.querySelector('button[aria-label=切换到画布]').click()");
+      await waitFor(() => js(`!!${renderedNode}`), '原节点重新显示');
+      console.log('SIDEBAR REMOVE UI: PASS');
+      app.quit();
+      return;
+    }
     if (process.env.CODENODE_FILE_PREVIEW_UI_TEST === '1') {
       fs.writeFileSync(path.join(root, 'readme.txt'), '文件内容直接打开');
       const fileJs = code => win.webContents.executeJavaScript(code);
