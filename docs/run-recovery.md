@@ -68,7 +68,7 @@ A run starts in `RUNNING`:
 - Approval or a question for the user → `WAITING_USER`.
 - `FAILED`, `CANCELLED` and `LIMIT_REACHED` are the other terminal states.
 
-**ACTIVE** in the diagram is only a grouping drawn for readability, not an extra state in the code. An ordinary tool failure is handed back to the model as a tool result; only a corrupted stream, a run error, a user cancellation or a budget stop terminates the run by their own rules. The optional Observation/Blackboard layer organises tool results but never replaces the raw tool records.
+An ordinary tool failure is handed back to the model as a tool result; only a corrupted stream, a run error, a user cancellation or a budget stop terminates the run by their own rules. The optional Observation/Blackboard layer organises tool results but never replaces the raw tool records.
 
 ## What keeps it safe
 

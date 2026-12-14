@@ -273,7 +273,7 @@
 .dock-recovery-meta strong{color:inherit}
 /* #21：需要人工复核时，把「复核什么」摆出来（未知副作用的工具名 / 待办），并给两个出口 */
 .dock-recovery-warning{color:#fde68a;font-size:11px;margin-bottom:6px}
-.dock-recovery-review{margin:6px 0;padding:7px;border:1px solid rgba(224,164,94,.45);background:rgba(224,164,94,.08);font-size:11px;color:#e8d3a8;display:flex;flex-direction:column;gap:4px}
+.dock-recovery-review{margin:6px 0;padding:7px;border:1px solid var(--glass-border, var(--border));background:rgba(224,164,94,.08);font-size:11px;color:#e8d3a8;display:flex;flex-direction:column;gap:4px}
 /* §4.2 Run 级文件回滚：沿用 dock-recovery 的视觉语言（11px / 暗色 / 等宽路径） */
 .dock-rollback-items{display:flex;flex-direction:column;gap:2px;margin:6px 0;max-height:180px;overflow:auto}
 .dock-rollback-item{display:flex;align-items:baseline;gap:8px;font-size:11px;color:var(--text-dim,#8b8f98)}
@@ -298,7 +298,7 @@
 .dock-time-travel-picker select{min-width:112px}
 
 /* #21：Agent 面板里的续跑复核条（与 RunsPanel 同一份计划，两条入口都能看到复核依据） */
-.ap-resume-review{margin:0 10px 8px;padding:8px 10px;border:1px solid rgba(224,164,94,.45);background:rgba(224,164,94,.08);color:#e8d3a8;font-size:11px;display:flex;flex-direction:column;gap:4px}
+.ap-resume-review{margin:0 10px 8px;padding:8px 10px;border:1px solid var(--glass-border, var(--border));background:rgba(224,164,94,.08);color:#e8d3a8;font-size:11px;display:flex;flex-direction:column;gap:4px}
 .ap-resume-review-reason{color:#fde68a}
 .ap-resume-review-warning{color:#fca5a5}
 .ap-resume-review-unknown strong{color:#fca5a5}

@@ -231,6 +231,9 @@ function appendEvent(projectRoot, runId, type, data) {
   const record = { ts: new Date().toISOString(), runId: normalized, type: String(type || 'event'), ...(data || {}) };
   try {
     const written = appendJsonl(runFile(projectRoot, normalized), record) ? record : null;
+    if (record.activitySeq) {
+      try { require('./executionTimeline.cjs').track(projectRoot, record, !!written); } catch { /* optional projection */ }
+    }
     // S8：run 级状态也投递到统一事件流（延迟 require 打破 runStore ↔ eventBus 的循环依赖）
     if (written) {
       require('./eventBus.cjs').bridge(projectRoot, 'run_state', {

@@ -328,11 +328,30 @@ function PromptComposer({ editRef, requestHostRef, runningElsewhere }: { editRef
       try { if (!await startCanvasDraft()) return; }
       finally { setProjectChanging(false); }
     }
+    const session = useSessionStore.getState();
+    const sourceIds = (getThread(session,threadId)?.historySources || []).filter(id=>prompt.includes('来源运行 '+id+' · '));
+    if (sourceIds.length && projectRoot) {
+      setProjectChanging(true);
+      try {
+        const snapshots = await Promise.all(sourceIds.map(id=>window.codenode!.historyHandoff(projectRoot,id)));
+        const current=useSessionStore.getState();
+        if (useProjectStore.getState().root !== projectRoot || current.threadId !== threadId ||
+            current.activeId !== session.activeId || getThread(current,threadId)?.draft !== text || current.streaming) return;
+        if (snapshots.some(packet=>!packet || !prompt.includes(packet.text))) {
+          useUiStore.getState().setToast('交接依据或内容已变化，请移除旧交接段落并从项目历史重新预览。');
+          return;
+        }
+      } catch {
+        useUiStore.getState().setToast('交接来源暂时无法核对，已保留草稿。');
+        return;
+      } finally { setProjectChanging(false); }
+    }
     const toSend = attachments;
+    session.patchThread(threadId,{historySources:undefined});
     setText('');
     setAttachments([]);
     if (taRef.current) taRef.current.style.height = 'auto';
-    const res = await useChatStore.getState().send(prompt, { attachments: toSend, composerOverrides: overrides });
+    const res = await useChatStore.getState().send(prompt, { attachments: toSend, composerOverrides: overrides, historySources:sourceIds });
     const msgs = useSessionStore.getState().messages;
     const last = msgs[msgs.length - 1];
     const aborted = last && last.role === 'assistant' && last.status === 'stopped';

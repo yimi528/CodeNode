@@ -1,0 +1,74 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net">
+  <diagram name="单 Agent · ReAct" id="单 Age">
+    <mxGraphModel pageWidth="1120" pageHeight="775" background="#ffffff" page="1">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="n1" value="CodeNode   /   内置 Agent 运行架构" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=PingFang SC;fontSize=17;fontColor=#00766D;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="40" y="21" width="1000" height="26" />
+        </mxCell>
+        <mxCell id="n2" value="单 Agent 的工具循环" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=PingFang SC;fontSize=40;fontColor=#291B4E;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="40" y="57" width="1050" height="58" />
+        </mxCell>
+        <mxCell id="n3" value="一次 Run 保留同一份对话。每次工具调用的结果，都会成为模型下一轮判断的输入。" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=PingFang SC;fontSize=21;fontColor=#514862;fontStyle=0;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="40" y="121" width="1050" height="38" />
+        </mxCell>
+        <mxCell id="n4" value="&lt;div style=&quot;line-height:1.45&quot;&gt;&lt;div style=&quot;font-size:24px;color:#FFFFFF;font-weight:700&quot;&gt;运行上下文&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#FFFFFF;font-weight:400&quot;&gt;用户任务经 IPC 进入 Run&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#FFFFFF;font-weight:400&quot;&gt;消息历史与可用工具&lt;/div&gt;&lt;/div&gt;" style="rounded=1;arcSize=10;html=1;align=left;spacingLeft=18;strokeColor=none;fillColor=#00727D;gradientColor=#006A60;gradientDirection=east;fontFamily=PingFang SC;fontSize=18;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="40" y="208" width="290" height="106" />
+        </mxCell>
+        <mxCell id="n5" value="&lt;div style=&quot;line-height:1.45&quot;&gt;&lt;div style=&quot;font-size:24px;color:#FFFFFF;font-weight:700&quot;&gt;模型决策&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#FFFFFF;font-weight:400&quot;&gt;RUNNING&lt;/div&gt;&lt;/div&gt;" style="rounded=1;arcSize=10;html=1;align=left;spacingLeft=18;strokeColor=none;fillColor=#5826B1;gradientColor=#7833C4;gradientDirection=east;fontFamily=PingFang SC;fontSize=18;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="415" y="208" width="290" height="106" />
+        </mxCell>
+        <mxCell id="n6" value="&lt;div style=&quot;line-height:1.45&quot;&gt;&lt;div style=&quot;font-size:24px;color:#063E32;font-weight:700&quot;&gt;最终答复&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#104333;font-weight:400&quot;&gt;COMPLETED&lt;/div&gt;&lt;/div&gt;" style="rounded=1;arcSize=10;html=1;align=left;spacingLeft=18;strokeColor=none;fillColor=#A5EAC6;gradientColor=#62DEAB;gradientDirection=east;fontFamily=PingFang SC;fontSize=18;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="790" y="208" width="290" height="106" />
+        </mxCell>
+        <mxCell id="n7" value="&lt;div style=&quot;line-height:1.45&quot;&gt;&lt;div style=&quot;font-size:24px;color:#FFFFFF;font-weight:700&quot;&gt;写回工具结果&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#FFFFFF;font-weight:400&quot;&gt;按调用 ID 追加到消息历史&lt;/div&gt;&lt;/div&gt;" style="rounded=1;arcSize=10;html=1;align=left;spacingLeft=18;strokeColor=none;fillColor=#9D1C68;gradientColor=#B72367;gradientDirection=east;fontFamily=PingFang SC;fontSize=18;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="40" y="396" width="290" height="106" />
+        </mxCell>
+        <mxCell id="n8" value="&lt;div style=&quot;line-height:1.45&quot;&gt;&lt;div style=&quot;font-size:24px;color:#FFFFFF;font-weight:700&quot;&gt;工具执行&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#FFFFFF;font-weight:400&quot;&gt;WAITING_TOOL&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#FFFFFF;font-weight:400&quot;&gt;校验参数、权限并执行&lt;/div&gt;&lt;/div&gt;" style="rounded=1;arcSize=10;html=1;align=left;spacingLeft=18;strokeColor=none;fillColor=#1740B4;gradientColor=#175FC2;gradientDirection=east;fontFamily=PingFang SC;fontSize=18;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="415" y="396" width="290" height="106" />
+        </mxCell>
+        <mxCell id="n9" value="&lt;div style=&quot;line-height:1.45&quot;&gt;&lt;div style=&quot;font-size:24px;color:#472C03;font-weight:700&quot;&gt;按需等待用户&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#4B300A;font-weight:400&quot;&gt;WAITING_USER&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#4B300A;font-weight:400&quot;&gt;审批或补充信息&lt;/div&gt;&lt;/div&gt;" style="rounded=1;arcSize=10;html=1;align=left;spacingLeft=18;strokeColor=none;fillColor=#FFE77B;gradientColor=#FFBD55;gradientDirection=east;fontFamily=PingFang SC;fontSize=18;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="790" y="396" width="290" height="106" />
+        </mxCell>
+        <mxCell id="e10" edge="1" parent="1" source="n4" target="n5" style="edgeStyle=none;rounded=0;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#66557F;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e11" edge="1" parent="1" source="n5" target="n6" style="edgeStyle=none;rounded=0;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#66557F;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e12" edge="1" parent="1" source="n5" target="n8" style="edgeStyle=none;rounded=0;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#66557F;exitX=0.5;exitY=1.0;entryX=0.5;entryY=0.0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="n13" value="请求工具" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=PingFang SC;fontSize=18;fontColor=#514862;fontStyle=0;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="572" y="336" width="127" height="31" />
+        </mxCell>
+        <mxCell id="e14" edge="1" parent="1" source="n8" target="n7" style="edgeStyle=none;rounded=0;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#66557F;exitX=0.0;exitY=0.5;entryX=1.0;entryY=0.5;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e15" edge="1" parent="1" source="n7" target="n4" style="edgeStyle=none;rounded=0;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#00766D;exitX=0.5;exitY=0.0;entryX=0.5;entryY=1.0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="n16" value="下一轮" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=PingFang SC;fontSize=18;fontColor=#00766D;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="198" y="336" width="127" height="31" />
+        </mxCell>
+        <mxCell id="e17" edge="1" parent="1" source="n8" target="n9" style="edgeStyle=none;rounded=0;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#66557F;exitX=1.0;exitY=0.330188679245283;entryX=0.0;entryY=0.330188679245283;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e18" edge="1" parent="1" source="n9" target="n8" style="edgeStyle=none;rounded=0;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#66557F;exitX=0.0;exitY=0.6981132075471698;entryX=1.0;entryY=0.6981132075471698;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="n19" value="终止与恢复" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=PingFang SC;fontSize=22;fontColor=#291B4E;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="40" y="529" width="300" height="37" />
+        </mxCell>
+        <mxCell id="n20" value="&lt;div style=&quot;line-height:1.45&quot;&gt;&lt;div style=&quot;font-size:24px;color:#8C204F;font-weight:700&quot;&gt;其他终态&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#523046;font-weight:400&quot;&gt;用户取消  CANCELLED&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#523046;font-weight:400&quot;&gt;运行错误  FAILED&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#523046;font-weight:400&quot;&gt;预算或迭代触顶  LIMIT_REACHED&lt;/div&gt;&lt;/div&gt;" style="rounded=1;arcSize=10;html=1;align=left;spacingLeft=18;strokeColor=none;fillColor=#FFF0F3;gradientColor=#FFD9E4;gradientDirection=east;fontFamily=PingFang SC;fontSize=18;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="40" y="581" width="497" height="151" />
+        </mxCell>
+        <mxCell id="n21" value="&lt;div style=&quot;line-height:1.45&quot;&gt;&lt;div style=&quot;font-size:24px;color:#5B28A1;font-weight:700&quot;&gt;中断后续跑&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#423451;font-weight:400&quot;&gt;读取运行事件、检查点与副作用账本。&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#423451;font-weight:400&quot;&gt;结果未知的写入需人工复核。&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#423451;font-weight:400&quot;&gt;可续跑时创建新 Run，保留原运行记录。&lt;/div&gt;&lt;/div&gt;" style="rounded=1;arcSize=10;html=1;align=left;spacingLeft=18;strokeColor=none;fillColor=#F4EBFF;gradientColor=#E4D9FF;gradientDirection=east;fontFamily=PingFang SC;fontSize=18;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="565" y="581" width="515" height="151" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

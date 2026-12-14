@@ -21,7 +21,7 @@ function FileNode({ data, selected }: NodeProps) {
   );
 
   return (
-    <div className={`wf-node wf-file wf-node-file wf-status-${status} ${selected ? 'is-selected' : ''}`} style={{ borderColor: `${accent}b8`, '--wf-accent': accent } as CSSProperties}>
+    <div className={`wf-node wf-file wf-node-file wf-status-${status} ${selected ? 'is-selected' : ''}`} style={{ '--wf-accent': accent } as CSSProperties}>
       <Handle type="target" position={Position.Left} className="wf-handle" />
       <div className="wf-node-title">
         <NodeIcon type="file" />

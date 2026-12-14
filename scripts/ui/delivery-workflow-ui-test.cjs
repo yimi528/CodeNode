@@ -31,7 +31,7 @@ app.whenReady().then(async () => {
       const out={};
       out.summary=card().innerText;out.acceptanceText=card().querySelector('[aria-label="任务验收"]').textContent;
       session.getState().streamDelta({kind:'task_acceptance',taskAcceptance:{status:'unconfigured',verified:false,contractHash:null,reason:'未配置任务验收，需求尚未验收',checks:[]}});
-      await until(()=>card().innerText.includes('需求尚未验收'));out.unconfigured=card().innerText;
+      await until(()=>!card().querySelector('[aria-label=任务验收]'));out.unconfigured=card().innerText;
       session.getState().streamDelta({kind:'task_acceptance',taskAcceptance:message.taskAcceptance});
       await until(()=>card().innerText.includes('显式验收规则通过'));
       click('预览文件回滚');await until(()=>document.querySelector('.delivery-rollback'));
@@ -47,7 +47,7 @@ app.whenReady().then(async () => {
       await until(()=>!session.getState().streaming);out.afterFollowup=session.getState().messages.find(m=>m.run?.id==='delivery-run')?.codeVerification?.status;out.chatCalls=chatCalls;return out;
     })()`);
     assert.match(result.summary,/1 个变更文件/);
-    assert.match(result.summary,/所选局部校验通过/);assert.match(result.summary,/显式验收规则通过/);assert.match(result.unconfigured,/需求尚未验收/);assert.equal(result.acceptanceInvalidated,'stale');assert.match(result.acceptanceText,/修改前复现/);assert.match(result.acceptanceText,/修改后验收/);assert.match(result.acceptanceText,/进程退出码 1/);
+    assert.match(result.summary,/所选局部校验通过/);assert.match(result.summary,/显式验收规则通过/);assert.doesNotMatch(result.unconfigured,/任务验收|需求尚未验收/);assert.equal(result.acceptanceInvalidated,'stale');assert.match(result.acceptanceText,/修改前复现/);assert.match(result.acceptanceText,/修改后验收/);assert.match(result.acceptanceText,/进程退出码 1/);
     assert.equal(result.noApplyBeforeConfirm,true);assert.equal(result.noApplyOnCancel,true);
     assert.match(result.plan,/后续修改/);assert.equal(result.applied,1);assert.equal(result.invalidated,'stale');
     assert.match(result.after,/拒绝 1 项/);assert.equal(result.light,true);assert.equal(result.dark,true);assert.equal(result.chatCalls,1);assert.equal(result.afterFollowup,'stale');

@@ -124,7 +124,7 @@ export default function WorkflowCanvasLayer({ nodes, edges, hoveredEdgeId, cutLi
     const border = token(style, '--glass-border', '#94a3b8');
     const edgeColor = token(style, '--edge-color', '#777777');
     const statuses: Record<string, string> = {
-      running: token(style, '--stage-running', '#f59e0b'),
+      running: foreground,
       done: token(style, '--stage-done', '#22c55e'),
       failed: token(style, '--stage-failed', '#ef4444'),
       blocked: token(style, '--stage-blocked', '#8b5cf6'),
@@ -175,11 +175,11 @@ export default function WorkflowCanvasLayer({ nodes, edges, hoveredEdgeId, cutLi
       // Rich editors remain live DOM surfaces while selected; Canvas paints their inactive preview.
       if (node.selected && ['vector', 'scope'].includes(node.type || '')) continue;
       const accent = workflowNodeAccent(node.type, data.accent);
-      const statusColor = statuses[data.status || ''] || accent;
+      const statusColor = statuses[data.status || ''] || border;
       const isScope = node.type === 'scope';
       ctx.save();
       ctx.fillStyle = isScope ? `${data.fill || '#3b2f6b'}${Math.round((data.opacity ?? .16) * 255).toString(16).padStart(2, '0')}` : surface;
-      ctx.strokeStyle = node.selected || hoverScopeId === node.id ? accent : statusColor;
+      ctx.strokeStyle = node.selected || hoverScopeId === node.id ? foreground : statusColor;
       ctx.lineWidth = node.selected ? 2.5 : 1.4;
       if (isScope) ctx.setLineDash([7, 5]);
       ctx.beginPath();

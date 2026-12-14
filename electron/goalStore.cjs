@@ -10,6 +10,7 @@ const {redact}=require('./redaction.cjs');
 const waitConfig=require('../config/goal.wait.json');
 const taskPriority=require('./goalTaskPriority.cjs');
 const executionModel=require('./goalExecution.cjs');
+const decisionHistory=require('./decisionHistory.cjs');
 const FILE='goals.json';
 const MAX_BYTES=8*1024*1024;
 const goalStates=new Set(['active','paused','stopped','completed','archived']);
@@ -144,13 +145,42 @@ function updateTask(root,goalId,taskId,patch={}){return mutate(root,d=>{
   taskGraph(g);t.updatedAt=new Date().toISOString();return t;
 }).result;}
 function addDecision(root,goalId,input={}){return mutate(root,d=>{const g=findGoal(d,goalId);const decision={id:id(),question:text(input.question,'决定问题'),options:Array.isArray(input.options)?input.options.map(x=>text(x,'决定选项',500)).slice(0,20):[],taskIds:Array.isArray(input.taskIds)?input.taskIds.map(String):[],status:'open',revision:1,createdAt:new Date().toISOString(),resolvedAt:null,value:null,reason:null};if(!decision.options.length)throw new Error('至少需要一个决定选项');for(const taskId of decision.taskIds)findTask(g,taskId);d.decisions.unshift({...decision,goalId:g.id});for(const taskId of decision.taskIds){const t=findTask(g,taskId);if(!t.decisionIds.includes(decision.id))t.decisionIds.push(decision.id);}g.updatedAt=new Date().toISOString();return decision;}).result;}
-function resolveDecision(root,decisionId,value,reason=''){return mutate(root,d=>{const decision=d.decisions.find(x=>x.id===String(decisionId));if(!decision)throw new Error('业务决定不存在');const answer=text(value,'决定内容',2000),detail=String(reason||'').slice(0,4000);if(decision.status==='resolved'&&decision.value===answer&&decision.reason===detail)return unchanged(decision);decision.value=answer;decision.reason=detail;decision.status='resolved';decision.revision=(Number(decision.revision)||1)+1;decision.resolvedAt=new Date().toISOString();const g=findGoal(d,decision.goalId);for(const taskId of decision.taskIds){const t=findTask(g,taskId);if(t.status==='blocked'&&t.executionStatus!=='unknown')t.status='todo';}g.updatedAt=decision.resolvedAt;return decision;}).result;}
+function resolveDecision(root,decisionId,value,reason='',expectedRevision=undefined) {
+  return mutate(root,d=>{
+    const decision=d.decisions.find(x=>x.id===String(decisionId));
+    if(!decision) throw new Error('业务决定不存在');
+    if (expectedRevision!=null && expectedRevision!==(decision.revision || 1)) throw Error('决定已变更，请刷新后重新核对。');
+    const answer=text(value,'决定内容',2000),detail=String(reason||'').slice(0,4000);
+    if(decision.status==='resolved' && decision.value===answer && decision.reason===detail) return unchanged(decision);
+    // Archive the confirmed version in the same atomic transaction. Never
+    // include superseded answers in the live decision or role context.
+    const now=new Date().toISOString();
+    if (decision.status==='superseded') throw Error('该决定已完全替代，请核对替代它的决定');
+    if (decision.status==='resolved') decisionHistory.archive(d,decision,now,{action:'revision'});
+    delete decision.lastChange;
+    decision.value=answer;
+    decision.reason=detail;
+    decision.status='resolved';
+    decision.revision=(Number(decision.revision)||1)+1;
+    decision.resolvedAt=now;
+    const g=findGoal(d,decision.goalId);
+    for(const taskId of decision.taskIds){
+      const t=findTask(g,taskId);
+      if(t.status==='blocked'&&t.executionStatus!=='unknown')t.status='todo';
+    }
+    g.updatedAt=now;
+    return decision;
+  }).result;
+}
+function changeDecision(root,input) {
+  return mutate(root,data=>decisionHistory.apply(data,input)).result;
+}
 function evidenceFor(data,goalId){return data.goals.find(g=>g.id===goalId)?.evidence||[];}
 function commitOf(root){try{return execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8',windowsHide:true,stdio:['ignore','pipe','ignore']}).trim()||null;}catch{return null;}}
 function environment(){return{platform:process.platform,arch:process.arch,node:process.versions.node,app:require('../package.json').version};}
 function fingerprint(root){const snap=capture(root);return{complete:snap.complete,hash:createHash('sha256').update(JSON.stringify([...snap.entries].sort())).digest('hex')};}
 function taskProof(root,goal,task){const current=fingerprint(root),env=environment();const relevant=(goal.evidence||[]).filter(e=>e.taskId===task.id&&evidenceStatus(goal,e,current.hash,current.complete,env).valid);const required=task.criteriaIds||[];return required.length?required.every(cid=>relevant.some(e=>e.criterionId===cid)):relevant.length>0;}
-function goalQualified(root,data,goal){const snap=fingerprint(root),env=environment();const criteria=(goal.criteria||[]).every(c=>!c.required||(goal.evidence||[]).some(e=>e.criterionId===c.id&&evidenceStatus(goal,e,snap.hash,snap.complete,env).valid));const tasks=(goal.tasks||[]).every(t=>t.status==='completed');const decisions=data.decisions.every(x=>x.goalId!==goal.id||x.status==='resolved');const budget=require('./goalBudget.cjs').evaluate(goal.budget);return criteria&&tasks&&decisions&&budget.withinLimits;}
+function goalQualified(root,data,goal){const snap=fingerprint(root),env=environment();const criteria=(goal.criteria||[]).every(c=>!c.required||(goal.evidence||[]).some(e=>e.criterionId===c.id&&evidenceStatus(goal,e,snap.hash,snap.complete,env).valid));const tasks=(goal.tasks||[]).every(t=>t.status==='completed');const decisions=data.decisions.every(x=>x.goalId!==goal.id||x.status==='resolved'||x.status==='superseded');const budget=require('./goalBudget.cjs').evaluate(goal.budget);return criteria&&tasks&&decisions&&budget.withinLimits;}
 function recordEvidence(root,goalId,input={}){const snap=capture(root);const sourceFingerprint=createHash('sha256').update(JSON.stringify([...snap.entries].sort())).digest('hex');return mutate(root,d=>{const g=findGoal(d,goalId);const criterionId=input.criterionId?String(input.criterionId):null;const criterion=criterionId?g.criteria.find(c=>c.id===criterionId):null;if(criterionId&&!criterion)throw new Error('验收条件不存在');const taskId=input.taskId?String(input.taskId):null;const task=taskId?findTask(g,taskId):null;if(input.expectedGoalContract&&input.expectedGoalContract!==executionModel.contract(g))throw new Error('Goal 合同已变化，请按当前条件重新批准并运行验收');const e={goalContract:input.expectedGoalContract||null,id:id(),goalId:g.id,taskId,criterionId,criterionRevision:criterion?.revision||null,runId:String(input.runId||''),check:text(input.check||input.command,'证据检查方式'),command:input.command?String(input.command).slice(0,4000):null,status:['passed','failed','not_run','unknown'].includes(input.status)?input.status:'unknown',result:String(input.result||'').slice(0,12000),sourceFingerprint,scanComplete:snap.complete,commit:commitOf(root),environment:environment(),checkedAt:new Date().toISOString(),invalidatedAt:null};if(!e.runId)throw new Error('证据必须关联 Run');g.evidence ||= [];g.evidence.unshift(e);if(task&&!task.runIds.includes(e.runId))task.runIds.push(e.runId);if(task?.executionStatus==='completed'&&taskProof(root,g,task))task.status='completed';g.updatedAt=new Date().toISOString();return e;}).result;}
 function recordRunEvidence(root,goalId,taskId,runId,verification){
   // Local code verification proves a stage, never an arbitrary Goal criterion.
@@ -185,6 +215,7 @@ function canRun(root,goalId,taskId){
   const candidates=taskId?[findTask(g,taskId)]:taskPriority.order(g.tasks.filter(t=>['todo','ready','failed','waiting'].includes(t.status)||(t.status==='completed'&&!taskProof(root,g,t))));
   for(const t of candidates){
     if(t.executionStatus==='unknown'&&!freshUnknownRunReview(root,d,g,t).review)return{decision:'needs-user',reason:'该 Task 的 Run 结果未知；请先查看差异并确认复核',task:t,runId:pendingUnknownSettlement(d,g.id,t.id)?.runId||null};
+    if (d.decisions.some(x=>x.goalId===g.id && x.status==='open' && !x.taskIds?.length && x.lastChange)) continue;
     const open=(t.decisionIds||[]).map(decisionId=>d.decisions.find(x=>x.id===decisionId)).filter(x=>x&&x.status==='open');
     if(open.length)continue;
     if((t.dependsOn||[]).some(depId=>findTask(g,depId).status!=='completed'))continue;
@@ -333,4 +364,4 @@ function redactWait(value){
   const evaluation=raw?{mode:String(raw.mode||'').slice(0,20),datasetVersion:String(raw.datasetVersion||'').slice(0,100),model:redact(String(raw.model||'')).slice(0,200),total:Number.isFinite(raw.total)?raw.total:null,run:Number.isFinite(raw.run)?raw.run:null,passed:Number.isFinite(raw.passed)?raw.passed:null,failed:Number.isFinite(raw.failed)?raw.failed:null,skipped:Number.isFinite(raw.skipped)?raw.skipped:null,requiredTotal:Number.isFinite(raw.requiredTotal)?raw.requiredTotal:null,requiredPassed:Number.isFinite(raw.requiredPassed)?raw.requiredPassed:null,requiredMissing:Array.isArray(raw.requiredMissing)?raw.requiredMissing.map(item=>String(item).slice(0,100)).slice(0,50):[],exitCode:Number.isInteger(raw.exitCode)?raw.exitCode:null,dirty:raw.dirty===true,reportFile:path.basename(String(raw.reportFile||'')).slice(0,240)}:null;
   return{source:String(value.source||'').slice(0,300),status:String(value.status||'').slice(0,100),matched:value.matched===true,revision:String(value.revision||'').slice(0,200),runId:String(value.runId||'').slice(0,240),detailsUrl,checkedAt:String(value.checkedAt||'').slice(0,40),workflowCount:Number.isFinite(value.workflowCount)?value.workflowCount:null,...(evaluation?{evaluation}:{})};
 }
-module.exports={read,createGoal,updateGoal,createTask,createTaskBatch,deletePlannedTask,updateTask,runReview,confirmRunReview,addDecision,resolveDecision,recordEvidence,recordRunEvidence,reconcileTokenUsage,reconcileGoalCost,audit,canRun,admit,startExecution,stopExecution,advanceExecution,claimExecutionTask,claimAutoAdvance,releaseAutoAdvanceClaim,reconcileAutoAdvanceClaims,settle,reconcileAdmissions,addContext,confirmExperience,contextForRole,observeWait,releaseDueTimeWaits,evidenceStatus,environment,fingerprint};
+module.exports={read,createGoal,updateGoal,createTask,createTaskBatch,deletePlannedTask,updateTask,runReview,confirmRunReview,addDecision,resolveDecision,changeDecision,recordEvidence,recordRunEvidence,reconcileTokenUsage,reconcileGoalCost,audit,canRun,admit,startExecution,stopExecution,advanceExecution,claimExecutionTask,claimAutoAdvance,releaseAutoAdvanceClaim,reconcileAutoAdvanceClaims,settle,reconcileAdmissions,addContext,confirmExperience,contextForRole,observeWait,releaseDueTimeWaits,evidenceStatus,environment,fingerprint};

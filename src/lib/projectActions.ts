@@ -5,7 +5,7 @@ import { useSessionStore } from '../store/sessionStore';
 import { useCheckpointStore, type Checkpoint } from '../store/checkpointStore';
 import { useProjectSaveStore } from '../store/projectSaveStore';
 import { isSending } from '../store/chatStore';
-import { forgetRecentProject, loadRecentProjects, rememberRecentProject, sameRecentProject } from './recentProjects';
+import { forgetRecentProject, loadRecentProjects, readProjectNavigation, rememberRecentProject, sameRecentProject } from './recentProjects';
 import type { Graph, SessionCanvas, SessionDoc, SessionMsg } from '../types';
 
 const LAST_ROOT_KEY = 'codenode.lastProjectRoot';
@@ -356,7 +356,7 @@ export function restoreLastProject(): Promise<void> {
     try {
       if (!window.codenode) return;
       const [recent] = await loadRecentProjects();
-      if (recent && !useProjectStore.getState().root) await openRecentProject(recent);
+      if (recent && !readProjectNavigation()[recent.file || recent.root]?.hidden && !useProjectStore.getState().root) await openRecentProject(recent);
     } catch (error) {
       console.error('[CodeNode] 恢复最近工程失败:', error);
     } finally {

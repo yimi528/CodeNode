@@ -1,0 +1,11 @@
+.execution-history .rt-editor { overflow-y:auto; max-height:56vh; padding:18px 25px; overscroll-behavior:contain; border-block:1px solid var(--eh-line); }
+.execution-history .rt-editor p { color:var(--eh-muted); font-size:13px; margin-bottom:12px; }
+.execution-history .rt-editor fieldset { margin:0; padding:0; min-width:0; border:0; }
+.execution-history .rt-editor article { border-block-start:1px solid var(--eh-line); }
+.execution-history .rt-select { display:flex; align-items:center; gap:8px; padding-block:12px; font-size:13px; cursor:pointer; }
+.execution-history .rt-fields { display:grid; gap:12px; margin:0 0 16px 24px; font-size:13px; }
+.execution-history .rt-fields label { display:block; overflow-wrap:anywhere; }
+.execution-history .rt-fields :is(input:not([type=checkbox]),textarea) { margin-top:5px; box-sizing:border-box; width:100%; border:1px solid var(--eh-line); border-radius:7px; color:inherit; background:var(--eh-rail); font:inherit; padding:7px 9px; resize:vertical; }
+.execution-history .rt-fields summary { color:var(--eh-accent); }
+.execution-history .rt-save:disabled { opacity:.45; cursor:default; }
+.execution-history footer:has(.rt-open) { flex-wrap:wrap; }

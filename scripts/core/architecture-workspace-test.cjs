@@ -50,6 +50,21 @@ async function main(){
   const endpoint=http.relations[0].evidence.at(-1);
   assert.match((await service.inspect(client,profile,id,endpoint.digest)).text,/app.get\('\/login'/);
   assert.ok((await service.inspect(client,profile,id)).workspace.links.some(e=>e.kind==='http'));
+  const sameLocal=await service.compare(client,profile,id,now.indexId);
+  assert.equal(sameLocal.count,0,'cross-project changes are not local links');
+  const previous=now.indexId;
+  write(client,'pages/login.ts','export const login = true;');
+  const after=await service.scan(client,profile);
+  const delta=await service.compare(client,profile,previous,after.indexId);
+  assert.ok(delta.rows.some(r=>r.from==='pages'&&r.to==='services'&&r.change==='removed'));
+  const reversed=await service.compare(client,profile,after.indexId,previous);
+  assert.ok(reversed.rows.some(r=>r.from==='pages'&&r.to==='services'&&r.change==='added'));
+  const versions=await service.versions(client,profile);
+  assert.ok(versions.rows.find(v=>v.id===previous));
+  await assert.rejects(service.compare(client,profile,id,id));
+  await assert.rejects(service.compare(client,profile,id,'0'.repeat(64)));
+  await assert.rejects(service.compare(server,profile,previous,after.indexId));
+  assert.ok(!JSON.stringify(delta).includes('SECRET'));
   console.log('PASS background scan, non-Git modules, environment and route evidence, manual binding, stage snapshot and historical source');
 }
 main().finally(()=>fs.rmSync(tmp,{recursive:true,force:true})).catch(e=>{console.error(e);process.exitCode=1;});

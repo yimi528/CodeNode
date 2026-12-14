@@ -1,3 +1,6 @@
+import ProjectHistory from './ProjectHistory';
+import ExecutionCanvas from './ExecutionCanvas';
+import ExecutionHistory from "./ExecutionHistory";
 import { MiniMap, useReactFlow, useStore, type Node as FlowNode } from '@xyflow/react';
 import { useMemo } from 'react';
 import { workflowReadiness } from '../lib/workflowRunState';
@@ -46,6 +49,9 @@ export default function CanvasActions({ minimap, links, snap, hasPlanNodes, togg
   return (
     <div className="canvas-actions" aria-label="画布工具栏">
       <div className="canvas-view-strip" role="group" aria-label="画布视图">
+        <ExecutionCanvas />
+        <ExecutionHistory />
+        <ProjectHistory />
         {workflow.ready && preferences.visibleActions.includes('workflow') &&
           <button type="button" className="canvas-run-trigger" data-action="workflow" aria-label="运行工作流" data-tip-heading="运行工作流"
             aria-description="先查看执行范围，再选择开始执行。" onClick={() => useUiStore.getState().openDock('runs')}>

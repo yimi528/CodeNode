@@ -19,7 +19,7 @@
 .arch-node,.arch-wire{cursor:pointer}
 .arch-node text,.arch-wire text{fill:var(--replay-text);text-anchor:middle;font:540 11.5px system-ui;paint-order:stroke;stroke:var(--workbench-canvas);stroke-width:3px}
 .arch-wire path{stroke:var(--replay-mark-edge);stroke-width:1.4;fill:none}.arch-wire.cross path{stroke:var(--replay-up);stroke-dasharray:6 3}
-.arch-wire.broken path{stroke:#c38538;stroke-dasharray:4 5}.arch-wire text{fill:#d69039;font-size:22px}
+.arch-wire.broken path{stroke:var(--replay-muted);stroke-dasharray:4 5}.arch-wire text{fill:var(--replay-muted);font-size:22px}
 .arch-wire path.hit{stroke:transparent;stroke-width:12;stroke-dasharray:none}
 .arch-wire:hover .wire-stroke,.arch-wire:focus .wire-stroke{stroke-width:2.4}
 .arch-drawer{position:absolute;z-index:3;right:10px;top:64px;bottom:auto;max-height:calc(100% - 82px);width:min(370px,calc(100% - 22px));box-sizing:border-box;overflow:auto;padding:18px;background:var(--arch-panel);backdrop-filter:blur(24px);border:1px solid var(--replay-rim);border-radius:12px}
@@ -28,12 +28,12 @@
 .arch-source textarea{display:block;width:100%;box-sizing:border-box;height:clamp(72px,6lh,160px);margin-top:8px;background:var(--workbench-canvas);color:var(--replay-text);font:12px/20px monospace;border:1px solid var(--replay-rim);resize:vertical}
 .ipc-graph{gap:0;flex-wrap:wrap;align-content:center}.ipc-graph>small{width:100%;text-align:center;margin-top:14px}.ipc-hop{gap:0}
 .ipc-hop .ipc-wire{padding:0 10px;border:none;border-bottom:2px solid var(--replay-mark-edge);border-radius:0;background:transparent}
-.ipc-hop .broken{color:#bd7e29;border-bottom:2px dashed currentColor;font-weight:bold}
+.ipc-hop .broken{color:var(--replay-muted);border-bottom:2px dashed currentColor;font-weight:bold}
 .ipc-end.missing{border-style:dashed}
 @container(max-width:450px){.arch-head{flex-wrap:wrap}.arch-tools{gap:4px}.arch-filter{bottom:4px}.ipc-hop .ipc-wire{padding:0 4px}}
 .arch-orbit{fill:none;stroke:var(--replay-rim);stroke-width:1;stroke-dasharray:2 6;pointer-events:none}
 
-.arch-arrow{fill:var(--replay-mark-edge)}.arch-arrow.cross{fill:var(--replay-up)}.arch-arrow.broken{fill:#c38538}
+.arch-arrow{fill:var(--replay-mark-edge)}.arch-arrow.cross{fill:var(--replay-up)}.arch-arrow.broken{fill:var(--replay-muted)}
 .arch-wire.broken text{stroke-width:5px;font-size:16px}
 @container(min-width:720px){.arch-surface:has(.arch-drawer) .arch-map{width:calc(100% - 355px)}}
 
@@ -68,9 +68,9 @@
 .bevel,.engraving { fill:none; stroke:#c4d4da; stroke-width:.95 }
 .pin-bank { fill:none; stroke:#a1b3ba; stroke-width:1.7 }
 .status-lamp { fill:#c3ead3; stroke:#405c53; stroke-width:.5 }
-.amber-socket { fill:color-mix(in srgb,var(--arch-deck-dark) 80%,#b08349); stroke:#cfa167; stroke-width:1.2; stroke-dasharray:3 2 }
-.socket-seam { fill:none; stroke:#bc905e; opacity:.5 }
-.socket-contact { fill:none; stroke:#d6ab76; stroke-width:1.75 }
+.amber-socket { fill:color-mix(in srgb,var(--arch-deck-dark) 80%,var(--replay-muted)); stroke:var(--replay-muted); stroke-width:1.2; stroke-dasharray:3 2 }
+.socket-seam { fill:none; stroke:var(--replay-muted); opacity:.5 }
+.socket-contact { fill:none; stroke:var(--replay-muted); stroke-width:1.75 }
 .arch-node.changed .miniature { filter:drop-shadow(0 0 2px var(--replay-up)) }
 .arch-node:focus-visible .miniature,.arch-node:hover .miniature { filter:brightness(1.15) }
 .arch-head { left:22px;right:22px }
@@ -103,7 +103,7 @@
 
 .evidence-path em { display:block;font-style:normal;font-size:10px;font-weight:510;line-height:1.5;color:var(--replay-muted) }
 .theme-light .arch-surface { --arch-panel:color-mix(in srgb,var(--workbench-canvas) 68%,white) }
-.theme-light .socket-contact { stroke:#875a24 }
+.theme-light .socket-contact { stroke:var(--replay-muted) }
 
 .arch-platform[data-side="bottom"] .deck-surface { fill:var(--arch-deck-dark) }
 .arch-platform[data-side="bottom"] .deck-grid { opacity:.18 }
@@ -120,3 +120,96 @@
   .arch-head .orientation-globe {width:70px;height:70px}
   .arch-surface:has(.orientation-globe) .arch-drawer {top:108px;max-height:calc(100% - 122px)}
 }
+
+.arch-player { position:absolute;inset:0;display:grid;grid-template-rows:minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);container-type:inline-size;color:var(--replay-text) }
+.arch-player .arch-surface { position:relative;inset:auto;margin-top:56px }
+.arch-transport {
+  margin:0 auto 12px;width:min(680px,calc(100% - 24px));box-sizing:border-box;padding:10px 14px;
+  background:var(--replay-sheet);border:1px solid var(--replay-rim);border-radius:16px;
+  box-shadow:0 3px 12px rgb(0 0 0 / 6%);font-size:12px;font-variant-numeric:tabular-nums
+}
+.arch-transport div { display:flex;align-items:center;gap:4px }
+.arch-transport div:first-child { margin:0 4px 6px;flex-wrap:wrap;gap:4px 12px }
+.arch-transport strong { max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis }
+.arch-transport span { color:var(--replay-muted);font-size:11px }
+.arch-transport .arch-skipped { margin-left:auto }
+.arch-transport .arch-count { font-size:12px;margin-right:6px;white-space:nowrap }
+.arch-transport input {
+  appearance:none;min-width:24px;flex:1;height:28px;margin:0 10px;cursor:pointer;
+  background:linear-gradient(var(--replay-text) 0 0) left center no-repeat,linear-gradient(var(--replay-rim) 0 0) center no-repeat
+}
+.arch-transport input::-webkit-slider-thumb {
+  appearance:none;width:11px;height:11px;background:var(--replay-text);border-radius:50%;
+  box-shadow:0 0 0 2px var(--replay-sheet),0 1px 5px rgb(0 0 0 / 22%)
+}
+.arch-transport input:enabled:hover::-webkit-slider-thumb { transform:scale(1.18) }
+.arch-transport button,.arch-transport select { background:transparent;border:0;color:inherit;font:inherit;cursor:pointer }
+.arch-transport button { display:grid;place-items:center;width:30px;height:30px;padding:0;border-radius:50% }
+.arch-transport svg { width:17px;height:17px;fill:currentColor }
+.arch-transport button:enabled:hover,.arch-transport select { background:color-mix(in srgb,var(--replay-text) 7%,transparent) }
+.arch-transport .arch-play { background:var(--replay-text);color:var(--replay-sheet) }
+.arch-transport .arch-play:enabled:hover { background:color-mix(in srgb,var(--replay-text) 84%,var(--replay-sheet)) }
+.arch-transport select { appearance:none;text-align:center;border-radius:8px;padding:5px;width:46px;font-weight:600 }
+.arch-transport :disabled { opacity:.4;cursor:default }
+.arch-exit { color:#df776b;pointer-events:none;animation:arch-leave .72s ease-in both }
+.arch-player:has(.arch-exit) .arch-node[data-change=added] > :is(.miniature,text,.mini-shadow) { animation-delay:.72s }
+.arch-player .arch-node[data-change=added] .mini-shadow,
+.arch-player .arch-node[data-change=added] .miniature,
+.arch-player .arch-node[data-change=added] text { animation:arch-rise .75s ease-out both;transform-origin:0 15px }
+.arch-player [data-change=added] text { fill:var(--replay-up) }
+.arch-player [data-change=modified] text { fill:var(--replay-muted) }
+.arch-player [data-change=modified] { animation:arch-pulse 1.1s ease-out }
+.arch-player .arch-wire[data-change] .wire-stroke { stroke:var(--replay-up);stroke-width:2;animation:arch-trace 1s ease-out }
+@keyframes arch-rise { from { opacity:0;scale:.7 .05 } }
+line.arch-exit { animation-name:arch-fade }
+@keyframes arch-fade { to { opacity:0 } }
+@keyframes arch-leave { to { opacity:0;scale:.7 .1;visibility:hidden } }
+@keyframes arch-pulse { 30% { opacity:.68 } }
+@keyframes arch-trace { from { stroke-dasharray:5 8;stroke-dashoffset:52 } 99% { stroke-dasharray:5 8;stroke-dashoffset:0 } }
+@container(max-width:700px) {
+  .arch-transport { padding:8px }
+  .arch-transport .arch-skipped {margin-left:0}
+  .arch-player .orbit-hint {display:none}
+}
+@media(prefers-reduced-motion:reduce) {
+  .arch-player [data-change],.arch-player [data-change] * { animation:none!important }
+  .arch-exit { display:none }
+}
+
+/* The three visible planes use the same palette in daylight and dark mode. */
+.arch-map[data-orbit=true] {
+  --stone:#c9cfd6;
+  --arch-grid:color-mix(in srgb,var(--replay-text) 32%,transparent);
+}
+.theme-light .arch-map[data-orbit=true] { --stone:#94a5b7 }
+.arch-map[data-orbit=true] .deck-grid {opacity:.48}
+.arch-map[data-orbit=true] .arch-node {--mass:var(--stone)}
+.arch-map[data-orbit=true] .arch-node.project {--mass:#8fbfb4}
+.arch-map[data-orbit=true] .arch-node.changed {--mass:#dfb578}
+.arch-map[data-orbit=true] .arch-node[data-change=added] {--mass:#75d6af}
+.arch-map[data-orbit=true] .arch-node.arch-exit {--mass:#e2887a}
+.arch-map[data-orbit=true] .arch-node:is(:hover,:focus-visible,[aria-pressed=true]) {--mass:#84bfe9}
+.arch-map[data-orbit=true] .city-block {
+  color:var(--mass);
+  filter:none;
+  stroke:currentColor;
+  stroke-width:.55;
+  stroke-linejoin:round;
+}
+.city-roof {fill:color-mix(in srgb,currentColor 58%,white)}
+.city-west {fill:currentColor}
+.city-east {fill:color-mix(in srgb,currentColor 77%,#1c293b)}
+.city-base {fill:color-mix(in srgb,currentColor 60%,#1c293b)}
+.city-gap polygon {stroke:var(--replay-muted);fill:color-mix(in srgb,var(--replay-muted) 6%,transparent);stroke-dasharray:4 3;stroke-width:1.3}
+.city-gap path {stroke:var(--replay-muted);stroke-width:1.7;fill:var(--workbench-canvas)}
+.arch-map[data-orbit=true] .arch-node text {font:500 12px system-ui;stroke-width:1.5px}
+.arch-map[data-orbit=true] .arch-wire:not(.broken,.cross,[data-change]) .wire-stroke {
+  stroke:var(--replay-muted);stroke-width:1.1
+}
+.arch-map[data-orbit=true] .arch-arrow.local {fill:var(--replay-muted)}
+.arch-map[data-orbit=true] .arch-wire:is(:hover,:focus-visible,[aria-pressed=true]) path.wire-stroke {stroke-width:2.5}
+.arch-map[data-orbit=true][data-dense=true] .arch-wire:not(:hover,:focus-visible,[aria-pressed=true],[data-change]) {opacity:.48}
+.arch-map[data-orbit=true] .arch-wire[data-related=false]:not(:focus-visible,[aria-pressed=true]) {opacity:.12}
+.arch-map[data-orbit=true] .arch-wire[data-related=true] {opacity:1!important}
+.arch-map[data-orbit=true] .arch-wire[data-related=true] path.wire-stroke {stroke-width:2}
+.arch-transport button:not(:disabled):hover {box-shadow:inset 0 0 0 1px var(--replay-muted)}

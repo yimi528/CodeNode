@@ -96,7 +96,11 @@ async function runExternal(input, deps = {}) {
   const latestCostState={value:null};
   if (runStore.readRun(root, runId).length) return { ok: false, runId, error: '该请求编号已有执行记录，请查看原运行结果，避免重复执行' };
   const machine = createStateMachine({ onTransition: info => emit({ kind: 'state', state: info.to, previous: info.from, sequence: info.sequence, reason: info.reason }) });
+  let activitySeq = 0;
   function emit(delta) {
+    if (['tool','tool_result','state','file_change','backend_changes','backend_approval','backend_input','code_verification','task_acceptance'].includes(delta.kind)) {
+      delta = { ...delta, activitySeq: ++activitySeq };
+    }
     // Only public runtime updates may cross into the renderer. Preserve audit
     // events below for diagnostics, approvals and cumulative budget accounting.
     if (delta.kind === 'backend_info' && delta.info?.sessionUpdate === 'usage_update') {
@@ -121,12 +125,13 @@ async function runExternal(input, deps = {}) {
     input.onStart?.();
     goalTokenAllowance=Number.isSafeInteger(cfg?.goalTokenBudgetAllowance)&&cfg.goalTokenBudgetAllowance>=0?cfg.goalTokenBudgetAllowance:null;
     goalCostAllowance=Number.isFinite(cfg?.goalCostBudgetAllowance)&&cfg.goalCostBudgetAllowance>=0?cfg.goalCostBudgetAllowance:null;
-    if (!runStore.startRun(root, runId, { prompt: String(input.prompt || '').slice(0, 4000), backend: backendName,
+    if (!runStore.startRun(root, runId, { activitySeq: ++activitySeq, prompt: String(input.prompt || '').slice(0, 4000), backend: backendName,
       historyRevision:(resumeRunId ? previous?.start?.historyRevision : input.historyRevision) || null,
       memoryConversationId:input.memoryConversationId||null,backendEpoch:resumeRunId?previous?.start?.backendEpoch||null:input.backendEpoch||null,
       model: adapterSettings.model || backendName, nodeId: input.nodeId || null, planSessionId: sessionId || null,
-      resumedFrom: resumeRunId || null, cwd: path.resolve(root), permissions,
+      historySources: input.historySources, resumedFrom: resumeRunId || null, cwd: path.resolve(root), permissions,
       goalId: input.goalId || null, goalTaskId: input.taskId || null, goalContextRevision: input.goalContextRevision || null,
+      decisionRefs: input.decisionRefs || [],
       goalAcceptanceRevision: input.goalAcceptanceRevision || null, goalWriteScope: input.goalWriteScope || [],
       cost: 'unknown', hardBudget: false })) throw new Error('无法保存后端运行记录，执行未启动');
     require('../trellis/index.cjs').recordContext(root, runId, input.trellisSnapshot);
@@ -211,7 +216,7 @@ async function runExternal(input, deps = {}) {
       state = 'FAILED'; result.error = '文件已修改，但独立校验未通过；请检查校验记录后继续修正'; result.stopReason = 'verification_failed';
     }
     machine.go(state, result.stopReason || state);
-    runStore.finishRun(root, runId, toRunStatus(state), { state, reply: result.content, usage: result.usage,
+    runStore.finishRun(root, runId, toRunStatus(state), { activitySeq: ++activitySeq, state, reply: result.content, usage: result.usage,
       stopReason: result.stopReason, error: result.error, backendErrorCode: result.backendErrorCode || null, backendErrorMethod: result.backendErrorMethod || null, backendErrorDetails: result.backendErrorDetails || null, backendStderr: result.backendStderr || null, backend: backendName, changes, goalScopeViolations, taskAcceptance, codeVerification: verification, costUsd:goalRunCost,costKnown:goalRunCostKnown,cost:goalRunCostKnown?{amount:goalRunCost,currency:'USD',source:'ACP cumulative session cost delta'}:'unknown' });
     return { ok: state === 'COMPLETED', runId, reply: result.content || '', reasoning: result.reasoning || '', toolCalls: result.toolCalls || [],
       usage: result.usage, state, error: result.error, aborted: result.aborted, backend: backendName, stopReason: result.stopReason,
@@ -219,8 +224,11 @@ async function runExternal(input, deps = {}) {
       changes, goalScopeViolations, taskAcceptance, codeVerification: verification, cost:goalRunCostKnown?{costUsd:goalRunCost,costKnown:true,currency:'USD',source:'ACP cumulative session cost delta'}:{costUsd:null,costKnown:false},costUnknown:!goalRunCostKnown };
   } catch (error) {
     machine.go('FAILED', 'backend_result_unknown');
-    runStore.finishRun(root, runId, 'error', { state: 'FAILED', error: error.message, stopReason: 'backend_result_unknown', backend: backendName });
+    runStore.finishRun(root, runId, 'error', { activitySeq: ++activitySeq, state: 'FAILED', error: error.message, stopReason: 'backend_result_unknown', backend: backendName });
     return { ok: false, runId, state: 'FAILED', error: error.message, stopReason: 'backend_result_unknown' };
-  } finally { activeProjects.delete(key); }
+  } finally {
+    activeProjects.delete(key);
+    require('../projectMemory.cjs').save(root, runId);
+  }
 }
 module.exports = { runExternal, resumePlan, sessionFromRun, previousSession, isProjectActive: root => root && activeProjects.has(projectKey(root)) };

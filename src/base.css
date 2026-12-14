@@ -700,7 +700,7 @@ button:disabled {
 /* ---------- 范围节点 ---------- */
 .wf-scope {
   position: relative;
-  border: 1px solid color-mix(in srgb, var(--wf-accent, #8b5cf6) 68%, #343943);
+  border: 1px solid var(--glass-border, var(--border));
   border-radius: 8px;
   padding: 9px 12px;
   overflow: visible;
@@ -934,7 +934,7 @@ button:disabled {
 
 .rag-grounding-missing {
   color: #fde68a;
-  border-color: rgba(245, 158, 11, 0.38);
+  border-color: var(--glass-border, var(--border));
   background: rgba(245, 158, 11, 0.1);
 }
 

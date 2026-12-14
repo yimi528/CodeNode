@@ -1,0 +1,23 @@
+dialog.ph-dialog.execution-history { width: min(760px, calc(100vw - 36px)); }
+.ph-dialog .ph-tools { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.ph-dialog header .ph-tools { margin:12px 0 14px; }
+.ph-dialog .ph-tools :is(input:not([type=checkbox]), select, button) {
+  color:inherit; background:var(--eh-rail); border:1px solid var(--eh-line); border-radius:8px; padding:7px 10px; font:inherit; min-width:0;
+}
+.ph-dialog .ph-tools button:not(:disabled):hover { background:var(--eh-active); }
+.ph-dialog button:disabled { opacity:.5; cursor:default; }
+.ph-dialog .ph-tools input[type=search] { flex:1; min-width:120px; }
+.ph-dialog .ph-tools input[type=number] { width:75px; }
+.ph-dialog .ph-tools select { max-width:64%; }
+.ph-dialog .ph-list, .ph-decisions { overflow:auto; overscroll-behavior:contain; padding:12px 24px; border-block:1px solid var(--eh-line); }
+.ph-dialog .ph-list { min-height:130px; }
+.ph-dialog .ph-decisions { max-height:24vh; }
+.ph-dialog .ph-decisions article { margin-block:10px; }
+.ph-dialog .ph-hit { display:grid; gap:5px; width:100%; padding:12px; font-size:13px; }
+.ph-dialog .ph-hit + .ph-hit { border-top:1px solid var(--eh-line); }
+.ph-dialog .ph-hit b { font-size:14px; font-weight:600; }
+.ph-dialog .ph-list pre { margin:12px 0; font:13px/1.7 system-ui,sans-serif; }
+.ph-dialog .eh-top .eh-close { font-size:21px; justify-content:center; }
+.arch-drawer .arch-path svg { width:15px; height:15px; margin-right:6px; vertical-align:middle; }
+.ph-dialog .ph-tools .ph-remove { margin-left:auto; color:var(--eh-bad); }
+.ph-dialog .ph-notice { padding:8px 24px; color:var(--eh-muted); }

@@ -18,6 +18,12 @@ const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const js=code=>win.webContents.executeJavaScript(`(async()=>(${code}))()`).catch(error=>{throw new Error(String(error)+'\nScript: '+code);});
 async function until(check,label){const deadline=Date.now()+15000;while(Date.now()<deadline){const value=await check();if(value)return value;await sleep(60);}throw Error('Timeout: '+label);}
 const api=(method,...args)=>js(`window.codenode.${method}(${args.map(a=>JSON.stringify(a)).join(',')})`);
+async function startConversation() {
+  const previous=await js('window.__codenodeSession.getState().threadId');
+  await until(()=>js('!!document.querySelector(".project-navigation .thread-create:not(:disabled)")'),'new conversation available');
+  await js('document.querySelector(".project-navigation .thread-create").click()');
+  await until(()=>js(`window.__codenodeSession.getState().threadId!==${JSON.stringify(previous)}`),'new session for changed backend');
+}
 const audit=id=>api('goalAudit',project,id).then(r=>{assert.equal(r.ok,true,r.error);return r.value;});
 const verify=(goalId,taskId,criterionId,delayed=false)=>{
   const check="if(require('fs').readFileSync('source.txt','utf8')!=='baseline')process.exit(1)";
@@ -156,7 +162,7 @@ app.whenReady().then(async()=>{try{
   assert.equal((await verify(branched.value.id,dependent.value.id,branched.value.criteria[0].id)).ok,true);
   await until(async()=>(await audit(branched.value.id)).complete,'branched Goal completed');
   const usageBackend={...backend,args:[...backend.args,'--usage=13']};assert.equal((await api('backendSave',project,'project',usageBackend)).ok,true);
-  await js('window.__codenodeSession.getState().newConversation({preserveDraft:true})');
+  await startConversation();
   const exact=await api('goalCreate',project,{title:'Exact token ceiling',criteria:['source.txt contains baseline'],maxTokens:13});
   const exactTask=await api('goalTaskCreate',project,exact.value.id,{title:'Finish at ceiling',objective:'核对 source.txt',criteriaIds:[exact.value.criteria[0].id]});
   assert.equal((await api('goalExecutionStart',project,exact.value.id)).ok,true);
@@ -165,7 +171,7 @@ app.whenReady().then(async()=>{try{
   assert.equal((await verify(exact.value.id,exactTask.value.id,exact.value.criteria[0].id)).ok,true);
   await until(async()=>(await audit(exact.value.id)).complete,'completed work accepted exactly at token ceiling');
   assert.equal((await api('backendSave',project,'project',backend)).ok,true,'restore ACP fixture that reports no usage');
-  await js('window.__codenodeSession.getState().newConversation({preserveDraft:true})');
+  await startConversation();
   const unknown=await api('goalCreate',project,{title:'Unknown provider token usage',criteria:['source.txt contains baseline'],maxTokens:1000,maxCostUsd:0.5});
   const unknownTask=await api('goalTaskCreate',project,unknown.value.id,{title:'Reported outcome not metered',objective:'核对 source.txt',criteriaIds:[unknown.value.criteria[0].id]});
   assert.equal((await api('goalExecutionStart',project,unknown.value.id)).ok,true);
@@ -221,14 +227,14 @@ app.whenReady().then(async()=>{try{
   assert.equal((await verify(unknown.value.id,unknownTask.value.id,unknown.value.criteria[0].id)).ok,true);
   await until(async()=>(await audit(unknown.value.id)).complete,'reconciled budget and acceptance complete Goal');
   const overrunBackend={...backend,args:[...backend.args,'--usage=13']};assert.equal((await api('backendSave',project,'project',overrunBackend)).ok,true);
-  await js('window.__codenodeSession.getState().newConversation({preserveDraft:true})');
+  await startConversation();
   const overrun=await api('goalCreate',project,{title:'External token overrun',criteria:['do not accept over-budget run'],maxTokens:12});
   const overrunTask=await api('goalTaskCreate',project,overrun.value.id,{title:'Provider reports 13 tokens',objective:'核对 source.txt',criteriaIds:[overrun.value.criteria[0].id]});
   assert.equal((await api('goalExecutionStart',project,overrun.value.id)).ok,true);
   await until(async()=>(await audit(overrun.value.id)).tasks[0].executionStatus==='failed','external ACP cancelled after usage exceeds the remaining Goal budget');
   const overrunState=await audit(overrun.value.id);assert.equal(overrunState.budget.usedTokens,13);assert.equal(overrunState.budget.overLimit,true);assert.equal(overrunState.complete,false);
   const costBackend={...backend,args:[...backend.args,'--cost-sequence=0.04,0.06']};assert.equal((await api('backendSave',project,'project',costBackend)).ok,true);
-  await js('window.__codenodeSession.getState().newConversation({preserveDraft:true})');
+  await startConversation();
   const costGoal=await api('goalCreate',project,{title:'Cumulative ACP cost budget',criteria:['final stage accepted'],maxCostUsd:0.05});
   const costFirst=await api('goalTaskCreate',project,costGoal.value.id,{title:'First cost turn',objective:'核对 source.txt'});
   const costFinal=await api('goalTaskCreate',project,costGoal.value.id,{title:'Second cumulative cost turn',objective:'核对 source.txt',dependsOn:[costFirst.value.id],criteriaIds:[costGoal.value.criteria[0].id]});

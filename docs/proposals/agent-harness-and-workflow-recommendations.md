@@ -1,5 +1,7 @@
 # CodeNode 借鉴建议：长期目标、工程规范与可替换 Agent 后端
 
+> **2026-12-12 决策更新**　保留后端可替换原则。Codex app-server 路线已停止，当前采用 [Codex ACP](../backends.zh-CN.md)。本轮优先使用现有后端验证普通对话。见[项目记忆与自动执行画布技术方案](live-execution-canvas.zh-CN.md)。以下保留原提案供追溯。
+
 日期：2026-10-08
 
 本地参考分支：`yimi-branch`

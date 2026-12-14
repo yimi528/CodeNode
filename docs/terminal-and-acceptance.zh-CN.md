@@ -68,17 +68,9 @@ node bin/codenode-agent.cjs --project /path/to/project \
 
 命令检查仍需原有执行授权。可信嵌入调用方可将同一对象放入 `cfg.acceptance`；桌面用户也可通过下述「任务验收」面板配置相同契约。Harbor 运行入口支持 `--acceptance-file`，也可显式传入适配器参数 `acceptance_file`。仅为使用者自己选定、公开的任务配置规则，避免给一批不同任务误用同一验收文件。
 
-## 桌面对话配置
+## 桌面对话
 
-普通模式的对话输入框上方提供折叠的「任务验收」面板，无需开启高级编排。
-
-- 点击「使用项目测试」会读取当前项目 `package.json`，仅在确有 `scripts.test` 时选择 `npm` 与 `["test"]`；选择本身不执行命令。
-- 可以手动填写程序及 JSON 参数数组，例如程序 `python3`、参数 `["public_repro.py"]`。桌面采用 argv，不解释管道与重定向；复杂逻辑请放进项目脚本。
-- 验收输入范围按行声明源码、测试及依赖配置，用于证据指纹核对；它不是 Agent 的写入范围限制。必需产物按行填写文件路径，命令可以留空以仅检查产物。
-- Bug 修复可勾选「要求修改前复现失败」，指定非零退出码与错误标记。普通功能与回归任务可以只做最终检查。
-- 发送时复制并冻结本轮契约；运行中配置控件禁用。主进程再次验证结构和工程路径，拒绝越界与桌面 shell 契约。参数格式错误在界面提示并保留草稿。
-- 配置属于当前对话输入；切换工程或对话时重置，不自动替新任务套用旧规则。续跑从原 Run 恢复冻结契约，拒绝换规则；修改前证据沿用原记录，不在已经修改的代码上重新制造反例，缺失证据保持未确认。
-- 自研与外部 Agent 使用同一独立验收器；外部 Agent 自述完成但规则未通过时返回失败并保留改动。未配置时继续显示「需求尚未验收」，不将运行结束当作需求验收通过。
+普通对话不提供任务验收配置。调用方显式传入规则时，主进程会验证工程路径和参数并冻结本轮契约。续跑沿用原运行的契约与修改前证据。内置与外部 Agent 共用验收器，显式规则未通过时会保留改动并报告失败。
 
 ## 完成与报告
 
@@ -86,12 +78,12 @@ node bin/codenode-agent.cjs --project /path/to/project \
 
 显式规则未通过时，Agent 和现有局部校验共享一次交付修正机会；仍未通过则返回 FAILED，保留文件并说明验收未通过。取消或额度耗尽时不追加验收修正请求。交付前重新核对输入，失效或未知证据不能作为通过依据。
 
-未传契约时，报告为 `unconfigured` 并显示“未配置任务验收，需求尚未验收”；COMPLETED 只表示本轮运行正常结束。显式规则通过也只覆盖所选规则，不自动授予 Goal 独立验收通过。文件回滚后，交付卡将原验收证据标为失效。
+未传契约时，报告为 `unconfigured` ，聊天界面不显示验收提示。COMPLETED 只表示本轮运行正常结束。显式规则通过也只覆盖所选规则，不自动授予 Goal 独立验收通过。文件回滚后，交付卡将原验收证据标为失效。
 
 ## 本地验证入口
 
 - `npm run test:terminal-contract`：argv、POSIX shell、cwd、访问边界、缓存、资源锁、后台和取消。
-- `npm run test:desktop-acceptance`、`npm run test:desktop-acceptance-ui`：桌面配置、真实 IPC、反例与终态、续跑原契约、外部后端验收。
+- `npm run test:desktop-acceptance`、`npm run test:desktop-acceptance-ui`：桌面对话、真实 IPC、反例与终态、续跑原契约、外部后端验收。
 - `npm run test:task-acceptance`：产物、公开反例、证据版本、权限、额度和模拟模型完成拦截。
 - `npm run test:headless`、`npm run test:delivery-ui`：CLI 退出状态、事件展示和回滚失效。
 - `npm run test:benchmark-adapter`、`npm run test:benchmark-smoke`：适配器和本地模拟模型 Docker 链路。

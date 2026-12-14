@@ -609,10 +609,11 @@ async function testAccessibilityMarkup() {
   sessionStoreMod.useSessionStore.getState().beginTurn();
   sessionStoreMod.useSessionStore.getState().streamDelta({ kind: 'content', text: '正在生成…' });
   prepareForRender();
-  const panelHtml = renderReact(React.createElement(AgentPanelMod.default));
+  const { ProjectListProvider } = require(path.join(PROJECT, 'src', 'components', 'ProjectListProvider.tsx'));
+  const panelHtml = renderReact(React.createElement(ProjectListProvider, null, React.createElement(AgentPanelMod.default)));
   check('D1a 对话体带 aria-live（关键状态要被播报）', /aria-live="polite"/.test(panelHtml), panelHtml.slice(0, 200));
   check('D1b 对话体 live region 挂在消息列表容器上（而不是装饰性元素）', /<div class="ap-body"[^>]*role="log"[^>]*aria-live="polite"|<div class="ap-body"[^>]*aria-live="polite"[^>]*role="log"/.test(panelHtml), panelHtml.slice(0, 200));
-  check('D1c 流式正文在 live region 内可见', /正在生成…/.test(panelHtml));
+  check('D1c 流式答复在 live region 内播报整理阶段', /role="log"[^>]*>[\s\S]*data-phase="output" role="status" title="正在整理答复"/.test(panelHtml));
 
   // D1d：MessageView 自身也把「思考中 / 已停止 / 已截断」这类状态说清楚（文本层可播报）
   const MessageList = require(path.join(PROJECT, 'src', 'components', 'side', 'MessageList.tsx'));
@@ -681,8 +682,12 @@ async function testSessionOwnershipRace() {
   installApi();
   session.getState().startOnCurrent('A');
   const a = session.getState().activeId;
-  session.getState().beginWorkSession('B');
-  const b = session.getState().activeId;
+  // Seed a second saved canvas. New chats now reuse the current canvas.
+  const b = 'fixture-canvas-B';
+  session.setState(state => ({
+    sessions: { ...state.sessions, [b]: { ...state.sessions[a], id: b, prompt: 'B', messages: [] } },
+    order: [...state.order, b],
+  }));
   session.getState().switchSession(a);
   const delayed = defer();
   /** @type {(event:any)=>void} */

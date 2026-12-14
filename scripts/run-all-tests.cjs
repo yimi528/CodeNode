@@ -28,6 +28,13 @@ const CORE = [
   'test:trellis-cli',
   'test:backends',
   'test:backend-port',
+  'test:execution-evidence',
+  'test:project-memory',
+  'test:project-history',
+  'test:decision-history',
+  'test:acceptance-proof',
+  'test:read-pipeline',
+  'test:execution-scale',
   'test:agent-handoff',
   'test:branch-sync',
   'test:multi-backends',
@@ -275,6 +282,8 @@ DISPLAY.push('test:node-inspector-ui');
 DISPLAY.push('test:workflow-canvas-ui');
 DISPLAY.push('test:optional-vector-ui');
 DISPLAY.push('test:desktop-acceptance-ui');
+DISPLAY.push('test:execution-evidence-ui');
+DISPLAY.push('test:decision-history-ui');
 DISPLAY.push('test:token-cost-ui');
 DISPLAY.push('test:scheduling-ui');
 DISPLAY.push('test:backend-ui');

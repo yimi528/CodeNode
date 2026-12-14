@@ -10,7 +10,8 @@
 | [Agent 后端](backends.zh-CN.md) | 内置与外部 Agent 的连接及能力边界 |
 | [多 Agent 协作](multi-agent.zh-CN.md) | 分工、调度、工作树与结果核对 |
 | [运行安全与恢复](run-recovery.zh-CN.md) | 检查点、副作用、取消与恢复 |
-| [任务交付](task-delivery.zh-CN.md) | 交付卡、继续修改与回滚 |
+| [本地只读编排](read-pipeline.zh-CN.md) | 按目录统计、参数示例、执行记录转工作流模板 |
+| [任务交付](task-delivery.zh-CN.md) | 普通对话验收、执行记录、Goal 阶段交付与回滚 |
 | [终端与显式验收](terminal-and-acceptance.zh-CN.md) | 执行目录、命令与任务验收 |
 | [会话分支与后端诊断](branches-backends-evaluation.zh-CN.md) | 分支操作、连接诊断和项目评测 |
 | [Trellis 兼容](trellis-compatibility.md) | 工程规范、任务关联与状态写回 |
@@ -33,6 +34,11 @@
 
 方案描述演进方向；实际能力与验证范围以对应使用说明和验证记录为准。
 
+**本轮方案**　[用 CodeNode 开发 CodeNode · 项目记忆与自动执行画布](proposals/live-execution-canvas.zh-CN.md)（已接入只读执行记录，可选开启自动执行画布）。普通对话按运行记录展示过程与证据，保留可编辑工作流。与下列提案冲突的取舍见方案第 2 节。
+
+### 专题与历史提案
+
+- [交付体验与真实任务对照（原排期已替代）](proposals/product-focus-2026-11-22.zh-CN.md)
 - [借鉴 Super-agent 的产品与架构方案](proposals/task-coordination-proposal.zh-CN.md)
 - [产品与工程改进方案](proposals/project-improvement-proposal-2026-11-15.zh-CN.md)
 - [Agent 效率与任务完成率改进](proposals/agent-efficiency-improvement-plan.zh-CN.md)

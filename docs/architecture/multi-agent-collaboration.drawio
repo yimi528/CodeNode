@@ -1,0 +1,71 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net">
+  <diagram name="多 Agent · 协作" id="多 Age">
+    <mxGraphModel pageWidth="1120" pageHeight="830" background="#ffffff" page="1">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="n1" value="CodeNode   /   内置 Agent 运行架构" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=PingFang SC;fontSize=17;fontColor=#00766D;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="40" y="21" width="1000" height="26" />
+        </mxCell>
+        <mxCell id="n2" value="多 Agent 的委派与交接" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=PingFang SC;fontSize=40;fontColor=#291B4E;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="40" y="57" width="1050" height="58" />
+        </mxCell>
+        <mxCell id="n3" value="主 Agent 持有总任务。每个内置子 Agent 都有独立上下文，在自己的 Run 里执行同一套工具循环。" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=PingFang SC;fontSize=21;fontColor=#514862;fontStyle=0;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="40" y="121" width="1050" height="38" />
+        </mxCell>
+        <mxCell id="n4" value="&lt;div style=&quot;line-height:1.45&quot;&gt;&lt;div style=&quot;font-size:24px;color:#FFFFFF;font-weight:700&quot;&gt;主 Agent&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#FFFFFF;font-weight:400&quot;&gt;拆分目标、角色与验收条件&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#FFFFFF;font-weight:400&quot;&gt;delegate_task / delegate_tasks&lt;/div&gt;&lt;/div&gt;" style="rounded=1;arcSize=10;html=1;align=left;spacingLeft=18;strokeColor=none;fillColor=#5826B1;gradientColor=#7833C4;gradientDirection=east;fontFamily=PingFang SC;fontSize=18;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="40" y="214" width="290" height="114" />
+        </mxCell>
+        <mxCell id="n5" value="&lt;div style=&quot;line-height:1.45&quot;&gt;&lt;div style=&quot;font-size:24px;color:#FFFFFF;font-weight:700&quot;&gt;子任务调度器&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#FFFFFF;font-weight:400&quot;&gt;有界 FIFO 队列&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#FFFFFF;font-weight:400&quot;&gt;默认 4 个并发槽位&lt;/div&gt;&lt;/div&gt;" style="rounded=1;arcSize=10;html=1;align=left;spacingLeft=18;strokeColor=none;fillColor=#1740B4;gradientColor=#175FC2;gradientDirection=east;fontFamily=PingFang SC;fontSize=18;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="415" y="214" width="290" height="114" />
+        </mxCell>
+        <mxCell id="n6" value="&lt;div style=&quot;line-height:1.45&quot;&gt;&lt;div style=&quot;font-size:24px;color:#FFFFFF;font-weight:700&quot;&gt;子 Agent 运行实例&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#FFFFFF;font-weight:400&quot;&gt;按角色分配工具与预算&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#FFFFFF;font-weight:400&quot;&gt;模型决策 ↔ 工具结果&lt;/div&gt;&lt;/div&gt;" style="rounded=1;arcSize=10;html=1;align=left;spacingLeft=18;strokeColor=none;fillColor=#00727D;gradientColor=#006A60;gradientDirection=east;fontFamily=PingFang SC;fontSize=18;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="790" y="214" width="290" height="114" />
+        </mxCell>
+        <mxCell id="e7" edge="1" parent="1" source="n4" target="n5" style="edgeStyle=none;rounded=0;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#66557F;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e8" edge="1" parent="1" source="n5" target="n6" style="edgeStyle=none;rounded=0;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#66557F;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="n9" value="&lt;div style=&quot;line-height:1.45&quot;&gt;&lt;div style=&quot;font-size:24px;color:#FFFFFF;font-weight:700&quot;&gt;候选结果&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#FFFFFF;font-weight:400&quot;&gt;任务 ID、摘要、来源&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#FFFFFF;font-weight:400&quot;&gt;产物路径与指纹&lt;/div&gt;&lt;/div&gt;" style="rounded=1;arcSize=10;html=1;align=left;spacingLeft=18;strokeColor=none;fillColor=#9D1C68;gradientColor=#B72367;gradientDirection=east;fontFamily=PingFang SC;fontSize=18;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="790" y="419" width="290" height="114" />
+        </mxCell>
+        <mxCell id="n10" value="&lt;div style=&quot;line-height:1.45&quot;&gt;&lt;div style=&quot;font-size:24px;color:#FFFFFF;font-weight:700&quot;&gt;主 Agent 复核&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#FFFFFF;font-weight:400&quot;&gt;核对来源与产物&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#FFFFFF;font-weight:400&quot;&gt;必要时委派 Verifier 复跑&lt;/div&gt;&lt;/div&gt;" style="rounded=1;arcSize=10;html=1;align=left;spacingLeft=18;strokeColor=none;fillColor=#5826B1;gradientColor=#7833C4;gradientDirection=east;fontFamily=PingFang SC;fontSize=18;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="415" y="419" width="290" height="114" />
+        </mxCell>
+        <mxCell id="n11" value="&lt;div style=&quot;line-height:1.45&quot;&gt;&lt;div style=&quot;font-size:24px;color:#063E32;font-weight:700&quot;&gt;依赖任务交接&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#104333;font-weight:400&quot;&gt;确认状态与指纹仍有效&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#104333;font-weight:400&quot;&gt;下游才能读取已确认摘要&lt;/div&gt;&lt;/div&gt;" style="rounded=1;arcSize=10;html=1;align=left;spacingLeft=18;strokeColor=none;fillColor=#A5EAC6;gradientColor=#62DEAB;gradientDirection=east;fontFamily=PingFang SC;fontSize=18;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="40" y="419" width="290" height="114" />
+        </mxCell>
+        <mxCell id="e12" edge="1" parent="1" source="n6" target="n9" style="edgeStyle=none;rounded=0;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#66557F;exitX=0.5;exitY=1.0;entryX=0.5;entryY=0.0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="n13" value="提交" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=PingFang SC;fontSize=17;fontColor=#00766D;fontStyle=0;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="950" y="355" width="120" height="31" />
+        </mxCell>
+        <mxCell id="e14" edge="1" parent="1" source="n9" target="n10" style="edgeStyle=none;rounded=0;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#66557F;exitX=0.0;exitY=0.5;entryX=1.0;entryY=0.5;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e15" edge="1" parent="1" source="n10" target="n11" style="edgeStyle=none;rounded=0;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#66557F;exitX=0.0;exitY=0.5;entryX=1.0;entryY=0.5;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e16" edge="1" parent="1" source="n11" target="n4" style="edgeStyle=none;rounded=0;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#00766D;exitX=0.5;exitY=0.0;entryX=0.5;entryY=1.0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="n17" value="按依赖继续委派" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=PingFang SC;fontSize=17;fontColor=#00766D;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="199" y="355" width="203" height="31" />
+        </mxCell>
+        <mxCell id="n18" value="执行角色与工作区" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=PingFang SC;fontSize=22;fontColor=#291B4E;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="40" y="563" width="1040" height="37" />
+        </mxCell>
+        <mxCell id="n19" value="&lt;div style=&quot;line-height:1.45&quot;&gt;&lt;div style=&quot;font-size:24px;color:#5B28A1;font-weight:700&quot;&gt;按任务选择角色&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#423451;font-weight:400&quot;&gt;Explorer 定位代码   ·   Builder 实施修改&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#423451;font-weight:400&quot;&gt;Verifier 运行检查   ·   Reviewer 独立审查&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#423451;font-weight:400&quot;&gt;Canvas 编辑画布&lt;/div&gt;&lt;/div&gt;" style="rounded=1;arcSize=10;html=1;align=left;spacingLeft=18;strokeColor=none;fillColor=#F4EBFF;gradientColor=#E4D9FF;gradientDirection=east;fontFamily=PingFang SC;fontSize=18;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="40" y="614" width="497" height="179" />
+        </mxCell>
+        <mxCell id="n20" value="&lt;div style=&quot;line-height:1.45&quot;&gt;&lt;div style=&quot;font-size:24px;color:#8C204F;font-weight:700&quot;&gt;写入与合并边界&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#523046;font-weight:400&quot;&gt;安全只读任务可并行，共享工作区写入独占。&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#523046;font-weight:400&quot;&gt;隔离写入使用 Git worktree，合入主工作树前&lt;/div&gt;&lt;div style=&quot;font-size:18px;color:#523046;font-weight:400&quot;&gt;先 inspect_merge 预检，再确认 merge。&lt;/div&gt;&lt;/div&gt;" style="rounded=1;arcSize=10;html=1;align=left;spacingLeft=18;strokeColor=none;fillColor=#FFF0F3;gradientColor=#FFD9E4;gradientDirection=east;fontFamily=PingFang SC;fontSize=18;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="565" y="614" width="515" height="179" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

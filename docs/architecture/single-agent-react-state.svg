@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="775" viewBox="0 0 1120 775" role="img" aria-labelledby="title desc"><title id="title">单 Agent 的工具循环</title><desc id="desc">一次 Run 保留同一份对话。每次工具调用的结果，都会成为模型下一轮判断的输入。</desc><rect width="100%" height="100%" fill="white"/>
+<text x="40" y="39.95" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="17" font-weight="650" fill="#00766D">CodeNode   /   内置 Agent 运行架构</text>
+<text x="40" y="100.0" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="40" font-weight="650" fill="#291B4E">单 Agent 的工具循环</text>
+<text x="40" y="147.35" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="400" fill="#514862">一次 Run 保留同一份对话。每次工具调用的结果，都会成为模型下一轮判断的输入。</text>
+<defs><linearGradient id="gn4"><stop stop-color="#00727D"/><stop offset="1" stop-color="#006A60"/></linearGradient></defs><rect x="40" y="208" width="290" height="106" rx="11" fill="url(#gn4)"/>
+<text x="58" y="242.0" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="650" fill="#FFFFFF">运行上下文</text>
+<text x="58" y="269.0" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="400" fill="#FFFFFF">用户任务经 IPC 进入 Run</text>
+<text x="58" y="296.0" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="400" fill="#FFFFFF">消息历史与可用工具</text>
+<defs><linearGradient id="gn5"><stop stop-color="#5826B1"/><stop offset="1" stop-color="#7833C4"/></linearGradient></defs><rect x="415" y="208" width="290" height="106" rx="11" fill="url(#gn5)"/>
+<text x="433" y="255.0" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="650" fill="#FFFFFF">模型决策</text>
+<text x="433" y="282.0" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="400" fill="#FFFFFF">RUNNING</text>
+<defs><linearGradient id="gn6"><stop stop-color="#A5EAC6"/><stop offset="1" stop-color="#62DEAB"/></linearGradient></defs><rect x="790" y="208" width="290" height="106" rx="11" fill="url(#gn6)"/>
+<text x="808" y="255.0" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="650" fill="#063E32">最终答复</text>
+<text x="808" y="282.0" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="400" fill="#104333">COMPLETED</text>
+<defs><linearGradient id="gn7"><stop stop-color="#9D1C68"/><stop offset="1" stop-color="#B72367"/></linearGradient></defs><rect x="40" y="396" width="290" height="106" rx="11" fill="url(#gn7)"/>
+<text x="58" y="443.0" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="650" fill="#FFFFFF">写回工具结果</text>
+<text x="58" y="470.0" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="400" fill="#FFFFFF">按调用 ID 追加到消息历史</text>
+<defs><linearGradient id="gn8"><stop stop-color="#1740B4"/><stop offset="1" stop-color="#175FC2"/></linearGradient></defs><rect x="415" y="396" width="290" height="106" rx="11" fill="url(#gn8)"/>
+<text x="433" y="430.0" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="650" fill="#FFFFFF">工具执行</text>
+<text x="433" y="457.0" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="400" fill="#FFFFFF">WAITING_TOOL</text>
+<text x="433" y="484.0" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="400" fill="#FFFFFF">校验参数、权限并执行</text>
+<defs><linearGradient id="gn9"><stop stop-color="#FFE77B"/><stop offset="1" stop-color="#FFBD55"/></linearGradient></defs><rect x="790" y="396" width="290" height="106" rx="11" fill="url(#gn9)"/>
+<text x="808" y="430.0" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="650" fill="#472C03">按需等待用户</text>
+<text x="808" y="457.0" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="400" fill="#4B300A">WAITING_USER</text>
+<text x="808" y="484.0" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="400" fill="#4B300A">审批或补充信息</text>
+<polyline points="330,261 408.0,261.0" fill="none" stroke="#66557F" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M415 261 l-11.0 5.0 l0.0 -10.0 Z" fill="#66557F"/>
+<polyline points="705,261 783.0,261.0" fill="none" stroke="#66557F" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M790 261 l-11.0 5.0 l0.0 -10.0 Z" fill="#66557F"/>
+<polyline points="560,314 560.0,389.0" fill="none" stroke="#66557F" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M560 396 l-5.000000000000001 -11.0 l10.0 -6.123233995736766e-16 Z" fill="#66557F"/>
+<text x="572" y="357.8" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="400" fill="#514862">请求工具</text>
+<polyline points="415,449 337.0,449.0" fill="none" stroke="#66557F" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M330 449 l11.0 -5.000000000000002 l1.2246467991473533e-15 10.0 Z" fill="#66557F"/>
+<polyline points="185,396 185.0,321.0" fill="none" stroke="#00766D" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M185 314 l4.999999999999999 11.0 l-10.0 -6.123233995736766e-16 Z" fill="#00766D"/>
+<text x="198" y="357.8" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="650" fill="#00766D">下一轮</text>
+<polyline points="705,431 783.0,431.0" fill="none" stroke="#66557F" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M790 431 l-11.0 5.0 l0.0 -10.0 Z" fill="#66557F"/>
+<polyline points="790,470 712.0,470.0" fill="none" stroke="#66557F" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M705 470 l11.0 -5.000000000000002 l1.2246467991473533e-15 10.0 Z" fill="#66557F"/>
+<text x="40" y="555.2" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="22" font-weight="650" fill="#291B4E">终止与恢复</text>
+<defs><linearGradient id="gn20"><stop stop-color="#FFF0F3"/><stop offset="1" stop-color="#FFD9E4"/></linearGradient></defs><rect x="40" y="581" width="497" height="151" rx="11" fill="url(#gn20)"/>
+<text x="58" y="624.5" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="650" fill="#8C204F">其他终态</text>
+<text x="58" y="651.5" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="400" fill="#523046">用户取消  CANCELLED</text>
+<text x="58" y="678.5" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="400" fill="#523046">运行错误  FAILED</text>
+<text x="58" y="705.5" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="400" fill="#523046">预算或迭代触顶  LIMIT_REACHED</text>
+<defs><linearGradient id="gn21"><stop stop-color="#F4EBFF"/><stop offset="1" stop-color="#E4D9FF"/></linearGradient></defs><rect x="565" y="581" width="515" height="151" rx="11" fill="url(#gn21)"/>
+<text x="583" y="624.5" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="650" fill="#5B28A1">中断后续跑</text>
+<text x="583" y="651.5" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="400" fill="#423451">读取运行事件、检查点与副作用账本。</text>
+<text x="583" y="678.5" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="400" fill="#423451">结果未知的写入需人工复核。</text>
+<text x="583" y="705.5" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="400" fill="#423451">可续跑时创建新 Run，保留原运行记录。</text>
+</svg>

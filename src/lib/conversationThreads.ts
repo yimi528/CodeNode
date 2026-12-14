@@ -8,7 +8,7 @@ export const cardFields = {
   next: '待办与相关节点',
 };
 export type Handoff = Record<keyof typeof cardFields, string>;
-export type ConversationThread = { id: string; title: string; card?: Handoff; draft?: string; archiveKey?: string };
+export type ConversationThread = { id: string; title: string; card?: Handoff; draft?: string; historySources?: string[]; archiveKey?: string };
 export const blankCard = (): Handoff => ({ rules: '', changes: '', verified: '', next: '' });
 export const firstThread = (): ConversationThread => ({ id: mainThread, title: '新聊天' });
 

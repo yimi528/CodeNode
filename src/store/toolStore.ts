@@ -2,6 +2,7 @@ import { create } from 'zustand';
 
 export type ConfirmRequest = {
   id: string;
+  requestId?: string;
   type: 'confirm';
   level: string;
   what: string;
@@ -11,6 +12,7 @@ export type ConfirmRequest = {
 
 export type AskRequest = {
   id: string;
+  requestId?: string;
   type: 'ask';
   question: string;
   options: string[];
@@ -18,6 +20,7 @@ export type AskRequest = {
 
 export type UiRequest = {
   id: string;
+  requestId?: string;
   type: 'ui';
   action: string;
   args: Record<string, unknown>;

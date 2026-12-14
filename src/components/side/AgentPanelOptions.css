@@ -6,7 +6,3 @@
   padding: 8px 3px;
   cursor: pointer;
 }
-.agent-switch-menu .conversation-options .task-acceptance-options {
-  max-height: none;
-  margin: 8px 0 0;
-}

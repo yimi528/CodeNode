@@ -26,7 +26,7 @@ import { addPlanToCanvas } from '../lib/planCanvas';
  */
 const inflight = createInflightRegistry<AbortController>();
 const requestOwners = new Map<string, { sessionId: string | null; root: string | null; projectFile: string | null }>();
-function ownsActiveView(id: string): boolean {
+export function ownsActiveView(id: string): boolean {
   const owner = requestOwners.get(id);
   return !!owner && useSessionStore.getState().activeId === owner.sessionId && useProjectStore.getState().root === owner.root && useProjectStore.getState().projectFile === owner.projectFile;
 }
@@ -80,7 +80,7 @@ interface ChatState {
   inflight: ReturnType<typeof createInflightRegistry<AbortController>>;
   send: (
     prompt: string,
-    options?: { replaceMessage?: SessionMsg; nodeId?: string; acceptance?: import('../lib/taskAcceptance').TaskAcceptanceContract; composerOverrides?: import('../types').ComposerOverrides; resumeRunId?: string; resumeForce?: boolean; attachments?: AgentAttachment[]; projectRoot?: string; goalId?: string; taskId?: string; requestId?: string; autoAdvanceClaimId?: string }
+    options?: { historySources?: string[]; replaceMessage?: SessionMsg; nodeId?: string; acceptance?: import('../lib/taskAcceptance').TaskAcceptanceContract; composerOverrides?: import('../types').ComposerOverrides; resumeRunId?: string; resumeForce?: boolean; attachments?: AgentAttachment[]; projectRoot?: string; goalId?: string; taskId?: string; requestId?: string; autoAdvanceClaimId?: string }
   ) => Promise<{ reply: string; reasoning: string; tools: ToolRecord[] }>;
   /** 停止请求：不传 id 时停「最近一个已受理」的请求；传 id 精确停那一条 */
   stop: (requestId?: string) => void;
@@ -328,6 +328,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         projectRoot: requestRoot,
         ...(options?.composerOverrides ? { composerOverrides: options.composerOverrides } : {}),
         acceptance: options?.acceptance,
+        ...(options?.historySources?.length ? { historySources:options.historySources } : {}),
         ...goalBinding,
         prompt: handoff ? '【当前对话的交接卡，作为背景资料】\n' + handoff + '\n\n【本轮请求】\n' + userText : userText,
         attachments: attachments.length ? attachments : undefined,

@@ -37,7 +37,7 @@ function build(data,goal,task,freshness){
     packet.predecessors.push(row);
   }
   packet.omitted.predecessors=ancestors.length-packet.predecessors.length;
-  const relevant=data.decisions.filter(d=>d.goalId===goal.id&&(!(d.taskIds||[]).length||(d.taskIds||[]).some(id=>seen.has(id))));
+  const relevant=data.decisions.filter(d=>d.status!=='superseded'&&d.goalId===goal.id&&(!(d.taskIds||[]).length||(d.taskIds||[]).some(id=>seen.has(id))));
   for(const decision of relevant.slice(0,limits.maxDecisions)){
     const question=excerpt(decision.question,limits.previewChars),answer=excerpt(decision.value,limits.previewChars),reason=excerpt(decision.reason,limits.previewChars);
     const row={id:decision.id,status:decision.status,revision:decision.revision||1,question:question.value,value:answer.value,reason:reason.value,truncated:question.truncated||answer.truncated||reason.truncated};

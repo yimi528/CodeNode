@@ -26,4 +26,22 @@ assert.equal(deliverySummary(message).files.length,1);
 assert.equal(deliverySummary(message).verified,true);
 message.run={state:'CANCELLED'};assert.equal(deliverySummary(message).incomplete,true);
 message.run.rolledBackAt=123;assert.equal(deliverySummary(message).verified,false);assert.match(deliverySummary(message).checks,/原校验不再代表当前代码/);
-console.log('TASK DELIVERY: PASS (dependency/decision/unknown gates, current evidence, external files, partial outcomes, rollback invalidation)');
+const { executionVerdict } = load('src/lib/execution.ts');
+const completed = {
+  finishedAt: new Date().toISOString(), state: 'COMPLETED', files: [{ current: 'matched' }],
+  snapshot: 'complete', sourceAvailable: true, verification: { status: 'passed' }, acceptance: { status: 'passed' }
+};
+const verdict = (changes = {}, rolledBack = false) => executionVerdict({ ...completed, ...changes }, false, rolledBack);
+assert.equal(verdict().tone, 'good');
+assert.match(verdict({ acceptance: { status: 'unconfigured' } }).title, /文件已变更/);
+assert.equal(verdict({ acceptance: null, files: [] }).tone, 'neutral');
+assert.match(verdict({ files: [{ current: 'changed' }] }).title, /变化/);
+assert.match(verdict({}, true).title, /回滚/);
+assert.equal(verdict({ state: 'FAILED' }).tone, 'bad');
+assert.equal(verdict({ verification: { status: 'failed' } }).tone, 'bad');
+assert.equal(verdict({ acceptance: { status: 'failed' } }).tone, 'bad');
+assert.equal(verdict({ partial: true }).tone, 'warn');
+assert.equal(verdict({ sourceAvailable: false }).tone, 'warn');
+assert.equal(verdict({ decisions: [{ revision: 2, currentRevision: 3 }] }).tone, 'warn');
+assert.equal(verdict({ finishedAt: null }).tone, 'warn');
+console.log('TASK DELIVERY: PASS (dependency/decision/unknown gates, current evidence, external files, partial outcomes, rollback invalidation, review verdicts)');

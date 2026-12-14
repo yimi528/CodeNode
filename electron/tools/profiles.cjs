@@ -79,6 +79,8 @@ const PROFILE_TOOLS = Object.freeze({
   /** 复杂或明确要求制定计划的任务。 */
   planning: Object.freeze(['update_plan']),
   /** 暂停本轮并等待用户答复，按需取回或显式选择。 */
+  pipeline: Object.freeze(['run_read_pipeline']),
+  history: Object.freeze(['find_related_runs', 'get_verification_evidence', 'get_decisions', 'query_architecture']),
   interaction: Object.freeze(['ask_user']),
 });
 
@@ -96,7 +98,13 @@ function profilesForTool(name) {
  * 只按「有没有提到」判断，命中才加 —— 漏加的代价是一次 `discover_tools` 往返（可恢复），
  * 多加的代价是每轮固定税（不可恢复）。所以这里**故意宽进**：只要沾边就加上。
  */
-const RESEARCH_RE = /联网|搜索|搜一下|查一下|查资料|调研|最新的?资料|网上|浏览器|抓取|爬取|文档站|web|http|dify/i;
+const EXTERNAL_RE = /联网|网络搜索|网页|官网|查资料|调研|最新的?资料|网上|浏览器|抓取|爬取|文档站|\bweb\b|https?:|dify/i;
+const LOCAL_SEARCH_RE = /仓库|项目内|项目中|本地|源码|代码库|项目历史|历史任务|历史运行|工作区|目录下|文件里|文件中|\b(?:src|electron|scripts|tests?)\//i;
+function needsResearch(prompt) {
+  if (EXTERNAL_RE.test(prompt)) return true;
+  return /搜索|搜一下|查一下|web|http/i.test(prompt) && !LOCAL_SEARCH_RE.test(prompt);
+}
+const HISTORY_RE = /项目历史|历史任务|相关运行|历史运行|历史验收|验证证据|架构决定|项目决定|跨任务|以前改过|上次修改|find_related_runs|get_verification_evidence|get_decisions|query_architecture/i;
 const ORCHESTRATION_RE = /子代理|子任务|并行|分工|多个\s*(agent|代理)|delegate|工作树|worktree/i;
 const SYMBOL_RE = /符号|跳转.*定义|查找.*定义|谁调用|谁引用|调用链|引用链|\b(find_definition|find_references|get_callers|get_callees|callers?|callees?)\b/i;
 const MULTI_STEP_RE = /重构|迁移|跨(?:文件|模块|项目)|多个(?:文件|模块|子代理)|多(?:步|阶段)|分(?:步|阶段|(?:[三四五六七八九十]|[3-9]|[1-9]\d+)\s*(?:步|阶段))|(?:安排|派|调度).{0,8}(?:子代理|子任务)|\b(?:refactor|migrate|migration|multi[- ](?:step|phase|file|module))\b/i;
@@ -172,12 +180,20 @@ function resolveToolProfiles(input) {
   const planReason = i.hasActivePlan ? 'active-plan' :
     (MULTI_STEP_RE.test(prompt) || PLAN_REQUEST_RE.test(prompt) ? 'prompt-mentions-planning' : null);
   if (i.canvas !== true && isSimpleEditRequest(prompt)
-    && !RESEARCH_RE.test(prompt) && !ORCHESTRATION_RE.test(prompt)) {
+    && !needsResearch(prompt) && !HISTORY_RE.test(prompt) && !ORCHESTRATION_RE.test(prompt)) {
     return planReason
       ? { profiles: ['edit', 'planning'], reason: 'explicit-single-file-edit+' + planReason, source: 'auto' }
       : { profiles: ['edit'], reason: 'explicit-single-file-edit', source: 'auto' };
   }
-  if (RESEARCH_RE.test(prompt)) {
+  if (/分组统计|按.{0,10}(?:目录|模块|文件|字段).{0,6}(?:计数|统计|汇总)|本地编排|run_read_pipeline|group by|count by/i.test(prompt)) {
+    profiles.push('pipeline');
+    reasons.push('local-read-pipeline');
+  }
+  if (HISTORY_RE.test(prompt)) {
+    profiles.push('history');
+    reasons.push('project-history');
+  }
+  if (needsResearch(prompt)) {
     profiles.push('research');
     reasons.push('prompt-mentions-research');
   }

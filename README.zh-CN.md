@@ -71,6 +71,8 @@ React 渲染进程负责对话、画布和目标视图，通过 preload 暴露�
 
 ![单 Agent 架构图，包含模型决策、工具执行、用户审批、终态与断点恢复](docs/architecture/single-agent-react-state.png)
 
+[矢量图](docs/architecture/single-agent-react-state.svg) · [可编辑源图（draw.io）](docs/architecture/single-agent-react-state.drawio)
+
 以查找“适应画布”按钮为例。模型在 `RUNNING` 决定搜索源码，运行器进入 `WAITING_TOOL`，校验参数并执行搜索，把命中位置写回上下文。下一轮模型可以读取命中的文件，再用文件内容回答。工具需要审批或补充信息时进入 `WAITING_USER`，用户答复后继续处理。最终答复、预算耗尽、运行错误和用户取消各有独立的终态。
 
 中断后，恢复逻辑读取检查点和副作用账本，判断哪些步骤可以继续、哪些结果需要人核对。继续执行会创建新的运行，原运行仍可追溯。[运行循环源码](electron/agent.cjs) · [运行状态与恢复](docs/run-recovery.zh-CN.md)
@@ -102,6 +104,8 @@ sequenceDiagram
 ### 多 Agent 如何协作
 
 ![多 Agent 架构图，包含主 Agent 委派、角色调度、工作区隔离、证据核验与下游依赖](docs/architecture/multi-agent-collaboration.png)
+
+[矢量图](docs/architecture/multi-agent-collaboration.svg) · [可编辑源图（draw.io）](docs/architecture/multi-agent-collaboration.drawio)
 
 1. **拆任务。** 主 Agent 为每个子任务指定目标、角色和验收条件，可以声明依赖。例如，先让 Explorer 找出工程恢复入口，再由 Builder 修改，Verifier 运行回归，Reviewer 检查遗漏。Canvas 角色负责编辑画布。
 2. **调度与隔离。** 每个子 Agent 都有自己的消息上下文、工具权限和预算，内部仍跑同一套 ReAct 循环。默认并发上限为 4。安全只读任务可以并行，共享工作区写任务独占执行。需要并行修改代码时，可使用独立 Git worktree。

@@ -1243,7 +1243,7 @@ function buildLimitWrapUp(options = {}) {
  *   forceCompaction true = /compact（照 Codex 的手动压缩命令）：无视阈值立刻压一次
  * @returns {Promise<{content: any, reasoning: any, toolCalls: any, usage: any, error?: any, aborted?: boolean, stopReason?: string, finishReason?: string|null, state?: string, outcome?: {state: string, kind: string, reason: string|null, limitKind: string|null}, stateHistory?: Array<any>, grounding?: any, codeVerification?: any, taskAcceptance?: any, groundingBlocked?: boolean, groundingRetries?: number, contextTrims?: number, contextTrimmedChars?: number, wrapUp?: any, steps?: number, toolCount?: number, iterations?: number, streamRestarts?: number, compacted?: number, contextSummary?: string, contextSummaryEnvelope?: string, overflowRecoveries?: number, steeringInjected?: number}>}
  */
-async function runAgentChatInternal({ cfg, messages, onDelta, tools, signal, timeoutMs = null, forceCompaction = false, steering = null }) {
+async function runAgentChatInternal({ cfg, messages, onDelta, onActivity, tools, signal, timeoutMs = null, forceCompaction = false, steering = null }) {
   const generatedNotes = [PROGRESS_NOTE_PREFIX, PLAN_NOTE_PREFIX, hooksLib.HOOK_NOTE_PREFIX,
     '【任务回顾】', '【系统提示】任务验收契约：', '【系统提示】引用位置有效', '【系统提示】你上一条回答里的引用', '【系统提示】本轮已经检索到可用来源'];
   const lastUserContent = [...messages].reverse().find((message) => message.role === 'user' &&
@@ -2296,7 +2296,9 @@ async function runAgentChatInternal({ cfg, messages, onDelta, tools, signal, tim
         // S6：先给这一轮里「只读且互不冲突」的调用并发启动执行（默认关闭时是空操作）。
         // 只启动、不等待 —— 下面的 for 仍按原顺序 await，因此 record / messages / 幂等账本 /
         // 检查点的顺序与串行执行时逐字节相同（写操作、需确认、参数不完整的调用一律不预启动）。
-        const primed = toolScheduler.enabled
+        // A pipeline reserves its nested reads at execution time. Do not let
+        // later calls race that reservation via speculative scheduling.
+        const primed = toolScheduler.enabled && !executionCalls.some(call => call.name === 'run_read_pipeline')
           ? toolScheduler.prime(
               executionCalls.map((tc, index) => ({
                 callId: tc.callId || tc.id || 'call_' + iter + '_' + (totalToolCalls + index + 1),
@@ -2334,13 +2336,37 @@ async function runAgentChatInternal({ cfg, messages, onDelta, tools, signal, tim
             break;
           }
           totalToolCalls++;
+          const parentOrdinal = totalToolCalls;
           const t0 = Date.now();
           const args = parseToolArgs(tc.args);
           const rawArgs = (tc.args || '').trim();
+          const callInfo = { turnId: iter, toolCallId: tc.callId || tc.id || ('call_' + iter + '_' + parentOrdinal) };
+          if (tc.name === 'run_read_pipeline') {
+            let next = parentOrdinal;
+            callInfo.pipelineBudget = {
+              reserve(count) {
+                if (!Number.isSafeInteger(count) || count < 1 || next !== totalToolCalls ||
+                    totalToolCalls + count > maxTotalToolCalls || signal?.aborted) return false;
+                totalToolCalls += count;
+                return true;
+              },
+              start(step) {
+                const ordinal = ++next;
+                onActivity?.({ordinal, parentOrdinal, name:step.tool, path:step.args.path});
+                return ordinal;
+              },
+              finish(ordinal,step,ok) {
+                onActivity?.({ordinal, parentOrdinal, name:step.tool, ok});
+              },
+            };
+          }
           const malformed = tc.argsValid === false || (rawArgs !== '' && rawArgs !== '{}' && Object.keys(args).length === 0);
           const truncatedToolCall = finishReason === 'length';
           // callId 统一取自 assignCallIds：assistant 声明的 id 与这条 tool 消息的 tool_call_id 必须一致
           const callId = tc.callId || tc.id || ('call_' + iter + '_' + totalToolCalls);
+          // Provider call IDs can repeat across rounds. Keep the run-local ordinal
+          // separate from the ID used on the wire and in the side-effect ledger.
+          if (typeof onActivity === 'function') onActivity({ ordinal: totalToolCalls, name: tc.name, path: args.path });
           // 副作用幂等 + 检查点：写操作先登记意图，中断后续跑时凭账本跳过已提交的写操作
           let sideEffectToken = null;
           let sideEffectGuardError = null;
@@ -2428,14 +2454,14 @@ async function runAgentChatInternal({ cfg, messages, onDelta, tools, signal, tim
               // S6：只读并行时这里直接 await 预启动的 promise（只是提前开始了，顺序不变）
               const primedPromise = primed && primed.promises ? primed.promises.get(callId) : null;
               if (tools.context && typeof tools.context.setToolEvidence === 'function') tools.context.setToolEvidence(allToolCalls);
-              result = primedPromise ? await primedPromise : await tools.registry.execute(tc.name, args, tools.context, { turnId: iter, toolCallId: callId });
+              result = primedPromise ? await primedPromise : await tools.registry.execute(tc.name, args, tools.context, callInfo);
               // 只缓存成功结果：失败不缓存（文件/节点可能随后被创建，需允许重试时重新执行）
               if (result.ok) toolResultCache.set(cacheKey, { result, content: '', version: cacheVersion });
             }
           } else {
             const primedPromise = primed && primed.promises ? primed.promises.get(callId) : null;
             if (tools.context && typeof tools.context.setToolEvidence === 'function') tools.context.setToolEvidence(allToolCalls);
-            result = primedPromise ? await primedPromise : await tools.registry.execute(tc.name, args, tools.context, { turnId: iter, toolCallId: callId });
+            result = primedPromise ? await primedPromise : await tools.registry.execute(tc.name, args, tools.context, callInfo);
           }
           if (signal && signal.aborted) {
             const outcome = finalizeState({ aborted: true }, 'aborted');
@@ -2623,7 +2649,7 @@ async function runAgentChatInternal({ cfg, messages, onDelta, tools, signal, tim
               emitTrace({ kind: 'image_attach_failed', turnId: iter, toolCallId: callId, reason: String((error && error.message) || error) });
             }
           }
-          onDelta && onDelta({ kind: 'tool_result', toolCalls: [record] });
+          onDelta && onDelta({ kind: 'tool_result', toolCalls: [record], ...(onActivity ? { ordinal: parentOrdinal } : {}) });
           emitTrace({
             kind: 'tool',
             turnId: iter,

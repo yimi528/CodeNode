@@ -47,7 +47,7 @@ function freezeContract(value) {
 }
 
 // Bounded bytes, not mtimes. Unknown or escaped inputs cannot certify a pass.
-function snapshot(context, inputs) {
+function snapshot(context, inputs, portable=false) {
   const entries = new Map(); let bytes = 0, count = 0;
   const visit = name => {
     const target = resolveToolPath(context, name);
@@ -78,7 +78,8 @@ function snapshot(context, inputs) {
       } finally { fs.closeSync(fd); }
     } else throw Error('不支持的输入类型');
   };
-  try { for (const name of inputs) visit(name); return { fingerprint: hash(JSON.stringify([...entries].sort())), complete: true }; }
+  try { for (const name of inputs) visit(name); return { fingerprint: hash(JSON.stringify([...entries].sort())), complete: true,
+    ...(portable ? {inputProof:require('./acceptanceProof.cjs').capture(context.projectRoot(),inputs,entries)} : {}) }; }
   catch (error) { return { fingerprint: null, complete: false, reason: error.message }; }
 }
 
@@ -165,10 +166,10 @@ class TaskAcceptance {
       checks.push(await this.execute(rule, 'after', signal, used));
     }
     // Artifact contents and command inputs must survive until delivery unchanged.
-    this.finalSnapshot = snapshot(this.context, this.inputs());
+    this.finalSnapshot = snapshot(this.context, this.inputs(), true);
     const status = signal?.aborted ? 'cancelled' : checks.some(check => check.status !== 'passed') ? 'failed' : !before.complete || !this.finalSnapshot.complete ? 'unknown' : before.fingerprint !== this.finalSnapshot.fingerprint ? 'stale' : 'passed';
     this.report = { ...this.report, status, verified: status === 'passed', checks, checkedAt: new Date().toISOString(),
-      fingerprint: this.finalSnapshot.fingerprint, reason: status === 'unknown' ? (before.reason || this.finalSnapshot.reason) : status === 'passed' ? '显式任务验收规则通过' : '显式任务验收尚未通过' };
+      inputProof:'inputProof' in this.finalSnapshot ? this.finalSnapshot.inputProof : undefined, fingerprint: this.finalSnapshot.fingerprint, reason: status === 'unknown' ? (before.reason || this.finalSnapshot.reason) : status === 'passed' ? '显式任务验收规则通过' : '显式任务验收尚未通过' };
     return this.publish();
   }
   freshness() {

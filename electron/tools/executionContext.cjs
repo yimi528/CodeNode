@@ -114,7 +114,7 @@ function safeCall(fn, fallback) {
  * 组装一次工具调用的执行上下文。
  * @param {any} source 底层 AgentToolContext（或另一个 ExecutionContext —— 会先解包，支持套娃调用）
  * @param {any} descriptor 该工具的契约
- * @param {{ turnId?: string|number, toolCallId?: string, attemptId?: string, traceContext?: any }} [callInfo]
+ * @param {{ turnId?: string|number, toolCallId?: string, attemptId?: string, traceContext?: any, pipelineBudget?: any, pipelineSignal?: AbortSignal }} [callInfo]
  */
 function createExecutionContext(source, descriptor, callInfo) {
   const base = (source && executionContextBases.get(source)) || source || {};
@@ -268,11 +268,12 @@ function createExecutionContext(source, descriptor, callInfo) {
   ctx.ui = uiHybrid;
 
   // ---- 面 7：取消 ----
+  const pipelineSignal = readOnlyTool ? info.pipelineSignal : undefined;
   ctx.cancel = Object.freeze({
-    signal: () => safeCall(() => base.signal(), null),
-    isCancelled: () => safeCall(() => base.cancelled(), false) === true,
+    signal: () => pipelineSignal || safeCall(() => base.signal(), null),
+    isCancelled: () => pipelineSignal?.aborted === true || safeCall(() => base.cancelled(), false) === true,
     throwIfCancelled: () => {
-      if (safeCall(() => base.cancelled(), false) === true) {
+      if (pipelineSignal?.aborted || safeCall(() => base.cancelled(), false) === true) {
         throw Object.assign(new Error('已取消'), { name: 'AbortError', code: 'CANCELLED' });
       }
       return false;
@@ -309,6 +310,11 @@ function createExecutionContext(source, descriptor, callInfo) {
   }
   // update_plan needs the successful tool-call IDs to ground completed steps.
   // Keep this history out of every other tool's capability surface.
+  if (pipelineSignal) {
+    ctx.signal = ctx.cancel.signal;
+    ctx.cancelled = ctx.cancel.isCancelled;
+  }
+  if (toolName === 'run_read_pipeline' && info.pipelineBudget) ctx.pipelineBudget = info.pipelineBudget;
   if (toolName === 'update_plan') {
     if (typeof base.toolEvidence === 'function') ctx.toolEvidence = () => base.toolEvidence();
     if (typeof base.planSessionId === 'function') ctx.planSessionId = () => safeCall(() => base.planSessionId(), '');

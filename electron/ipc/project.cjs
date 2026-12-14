@@ -234,7 +234,7 @@ function register(ctx) {
   ipcMain.handle('graph:save', async (_event, payload) => {
     const { canceled, filePath } = await dialog.showSaveDialog(/** @type {any} */ (getFocusedWindow()), {
       title: '另存为 CodeNode 工程',
-      defaultPath: 'workflow.cnode',
+      defaultPath: payload?.manifest?.template ? 'workflow-template.cnode' : 'workflow.cnode',
       filters: [{ name: 'CodeNode 工程文件', extensions: ['cnode'] }],
     });
     if (canceled || !filePath) return { ok: false };
@@ -346,9 +346,65 @@ function register(ctx) {
     catch (error) { return { ok: false, projects: [], error: String(error && error.message || error) }; }
   });
 
+  // Bind history reads to a project successfully listed by this renderer.
+  const opened = new WeakMap();
+  // One immutable snapshot per renderer keeps pagination consistent while
+  // the journal is still growing. A newer read invalidates older cursors.
+  const snapshots = new WeakMap();
+  ipcMain.handle('project:history', async (event, root, action, input) => {
+    try {
+      const actual = fs.realpathSync(root);
+      if (opened.get(event.sender) !== actual || !input || typeof input !== 'object') return null;
+      const history = require('../projectHistory.cjs');
+      let result;
+      if (action === 'remove') {
+        const window=getFocusedWindow();
+        if (!window || window.webContents!==event.sender || event.senderFrame!==event.sender.mainFrame ||
+            !history.validId(input.runId)) return null;
+        const summary=require('../projectMemory.cjs').read(actual,input.runId,false);
+        if (!summary.saved || !summary.finishedAt) return null;
+        const answer=await dialog.showMessageBox(window,{
+          type:'warning',buttons:['取消','移除摘要'],defaultId:0,cancelId:0,
+          message:'从项目历史移除此运行摘要？',
+          detail:path.basename(actual)+' · '+input.runId+'\n将清除项目历史中的这一条摘要和检索索引，不能撤销。原对话、工程、运行日志和决定仍保留。'
+        });
+        if (answer.response!==1) return {removed:false,cancelled:true};
+        if (opened.get(event.sender)!==actual || window.isDestroyed() || window.webContents!==event.sender ||
+            event.senderFrame!==event.sender.mainFrame) return null;
+        snapshots.delete(event.sender);
+        result=history.remove(actual,input.runId,summary.digest);
+      }
+      else if (action === 'architecture-versions') result=await architecture.versions(root,userDataDir());
+      else if (action === 'architecture-compare') result=await architecture.compare(root,userDataDir(),input.beforeId,input.afterId);
+      else if (action === 'search') {
+        result = input.moduleId ? await history.queryModule(root, userDataDir(), input)
+          : await history.query(actual, { ...input, scope: undefined });
+      } else if (action === 'handoff') result = await history.handoff(actual,input.runId);
+      else if (action === 'decision') result = history.decisions(actual,input).rows[0] || null;
+      else return null;
+      return opened.get(event.sender) === actual ? result : null;
+    } catch { return null; }
+  });
+  ipcMain.handle('project:execution', async (event, root, id, cursor) => {
+    try {
+      const actual = fs.realpathSync(root);
+      if (opened.get(event.sender) !== actual) return null;
+      const { page } = require('../executionTimeline.cjs');
+      if (cursor) {
+        const last = snapshots.get(event.sender);
+        return last?.root === actual && last.record.runId === id ? page(last.record, cursor) : null;
+      }
+      const record = require('../projectMemory.cjs').read(actual, id);
+      const evidence = await require('../executionEvidence.cjs').inspect(actual, record);
+      if (opened.get(event.sender) !== actual) return null;
+      if (evidence.calls.length > 200) snapshots.set(event.sender, { root: actual, record: evidence });
+      return page(evidence);
+    } catch { return null; }
+  });
   ipcMain.handle('project:list', async (_event, root) => {
     try {
       const files = await walkProject(root);
+      if (_event?.sender) opened.set(_event.sender, fs.realpathSync(root));
       return { ok: true, files };
     } catch (e) {
       return { ok: false, error: String((e && e.message) || e) };

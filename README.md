@@ -71,6 +71,8 @@ The React renderer handles chat, the canvas and goal views. It sends requests ov
 
 ![Single-agent architecture showing model decisions, tool execution, approval, terminal states and recovery](docs/architecture/single-agent-react-state.png)
 
+[Vector diagram](docs/architecture/single-agent-react-state.svg) · [Editable source (draw.io)](docs/architecture/single-agent-react-state.drawio)
+
 Consider the Fit Canvas question. In `RUNNING`, the model requests a source search. The runner enters `WAITING_TOOL`, validates the arguments, executes the search and feeds the matches back into context. On the next turn the model can read the matching file and answer from its contents. An action requiring approval or more information enters `WAITING_USER` until the user responds. A final answer, an exhausted budget, a run error and cancellation each lead to a distinct terminal state.
 
 After an interruption, checkpoints and the side-effect ledger determine which steps can proceed and which outcomes need review. Continuing creates a new run and preserves the original record. [Agent loop](electron/agent.cjs) · [Run states and recovery](docs/run-recovery.md)
@@ -102,6 +104,8 @@ sequenceDiagram
 ### How multiple agents collaborate
 
 ![Multi-agent architecture showing delegation, role scheduling, worktree isolation and result verification before handoff](docs/architecture/multi-agent-collaboration.png)
+
+[Vector diagram](docs/architecture/multi-agent-collaboration.svg) · [Editable source (draw.io)](docs/architecture/multi-agent-collaboration.drawio)
 
 1. **Delegate.** The main agent gives each subtask an objective, a role and acceptance criteria, with dependencies where needed. For a project recovery bug, an Explorer might locate the startup path, a Builder edit it, a Verifier run the regression and a Reviewer check edge cases. The Canvas role edits the workflow itself.
 2. **Schedule and isolate.** Each child runs the same ReAct loop with its own conversation, permissions and budget. The default concurrency limit is four. Safe read-only tasks can run in parallel. A writer gets exclusive access to a shared workspace, or can work in its own Git worktree alongside other isolated changes.

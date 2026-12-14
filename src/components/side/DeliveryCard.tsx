@@ -53,7 +53,7 @@ export default function DeliveryCard({ message, isLatest }: { message: SessionMs
     <p>{summary.checks}</p>
     <FileChangesCard message={message} showVerification={false} />
     {message.codeVerification && <CodeVerificationCard report={message.codeVerification} />}
-    {message.taskAcceptance && <TaskAcceptanceCard report={message.taskAcceptance} rolledBack={!!message.run?.rolledBackAt} />}
+    {message.taskAcceptance && message.taskAcceptance.status !== 'unconfigured' && <TaskAcceptanceCard report={message.taskAcceptance} rolledBack={!!message.run?.rolledBackAt} />}
     <div className="delivery-actions">
       <button type="button" onClick={() => { if (runId) useReplayStore.getState().setRunId(runId); useUiStore.getState().openDock('runs'); }}>查看运行与恢复</button>
       {isLatest && <button type="button" disabled={sending || busy} onClick={() => setEditing(value => !value)}>继续修改</button>}

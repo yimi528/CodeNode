@@ -52,18 +52,17 @@
 }
 
 .glass-theme .workspace-canvas .canvas-wrap .wf-node {
-  --wf-outline: var(--wf-accent, var(--node-glass-border));
+  --wf-outline: var(--node-glass-border);
   background: var(--node-material);
   border-radius: 8px;
 }
 
-.glass-theme .workspace-canvas .canvas-wrap .wf-node.wf-status-running { --wf-outline: var(--stage-running, #f59e0b); }
+.glass-theme .workspace-canvas .canvas-wrap .wf-node.wf-status-running { --wf-outline: var(--glass-text); }
 .glass-theme .workspace-canvas .canvas-wrap .wf-node.wf-status-done { --wf-outline: var(--stage-done, #22c55e); }
 .glass-theme .workspace-canvas .canvas-wrap .wf-node.wf-status-failed { --wf-outline: var(--stage-failed, #ef4444); }
 .glass-theme .workspace-canvas .canvas-wrap .wf-node.wf-status-blocked { --wf-outline: var(--stage-blocked, #8b5cf6); }
 
 .glass-theme .workspace-canvas .canvas-wrap .wf-node.wf-workflow-card {
-  --wf-outline: var(--wf-accent);
   display: flex;
   flex-direction: column;
   width: 210px;
@@ -133,14 +132,14 @@
 .wf-plan-status { color: var(--glass-muted); }
 .wf-plan-status[data-status="completed"] { color: var(--stage-done, #22c55e); }
 .wf-plan-status[data-status="blocked"] { color: var(--stage-blocked, #a78bfa); }
-.wf-agent-plan.is-working .wf-plan-status { color: var(--stage-running, #f59e0b); }
+.wf-agent-plan.is-working .wf-plan-status { color: var(--glass-text); }
 .wf-agent-plan.is-working::after {
   content: '';
   position: absolute;
   inset: -1px;
-  border: 1px solid var(--stage-running, #f59e0b);
+  border: 1px solid var(--glass-text);
   border-radius: inherit;
-  box-shadow: 0 0 14px var(--stage-running, #f59e0b);
+  box-shadow: 0 0 14px var(--glass-text);
   pointer-events: none;
   animation: agent-plan-glow 2.4s ease-in-out infinite;
 }
@@ -157,6 +156,7 @@
 }
 
 .glass-theme .workspace-canvas .canvas-wrap[data-single-selection] .react-flow__node.selected > .wf-node:not(.is-dragover) {
+  --wf-outline: var(--glass-text);
   outline: none;
   box-shadow: var(--glass-shadow);
 }

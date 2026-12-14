@@ -1,14 +1,13 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
-import { projectNameOf, readRecentProjects, recentPathKey, sameRecentProject, type RecentProject } from '../lib/recentProjects';
+import { projectNameOf, readRecentProjects, recentPathKey, sameRecentProject, readProjectNavigation, type RecentProject, type ProjectMetadata } from '../lib/recentProjects';
 
-type Metadata = { name?: string; pinned?: boolean; hidden?: boolean };
 type Entry = Pick<RecentProject, 'root' | 'file' | 'name'> & { current: boolean; pinned: boolean };
 
 const ProjectList = createContext<{
   projects: Entry[];
-  changeMeta: (key: string, patch: Metadata) => void;
+  changeMeta: (key: string, patch: ProjectMetadata) => void;
 } | null>(null);
 
 function readStored<T,>(key: string, fallback: T): T {
@@ -20,7 +19,7 @@ export function ProjectListProvider({ children }: { children: ReactNode }) {
   const root = useProjectStore(s => s.root);
   const file = useProjectStore(s => s.projectFile);
   const booted = useUiStore(s => s.booted);
-  const [meta, setMeta] = useState(() => readStored<Record<string, Metadata>>('codenode.projectNavigation', {}));
+  const [meta, setMeta] = useState(readProjectNavigation);
   const [order, setOrder] = useState(() => {
     const stored = readStored<unknown>('codenode.projectOrder', []);
     return Array.isArray(stored) ? stored.filter((k): k is string => typeof k === 'string') : [];
@@ -34,7 +33,7 @@ export function ProjectListProvider({ children }: { children: ReactNode }) {
   const current = root ? { root, file: file || undefined, name: projectNameOf(file || root) } : null;
   const recent = booted ? readRecentProjects() : [];
   const entries = [...(current ? [current] : []), ...recent.filter(entry => !current || !sameRecentProject(entry, current))];
-  const projects: Entry[] = entries.filter(entry => !meta[entry.file || entry.root]?.hidden).map(entry => {
+  const projects: Entry[] = entries.filter(entry => entry === current || !meta[entry.file || entry.root]?.hidden).map(entry => {
     const settings = meta[entry.file || entry.root];
     return { ...entry, name: settings?.name || (projectNameOf(entry.file || '') === 'workflow.cnode' ? projectNameOf(entry.root) : entry.name.replace(/\.cnode$/i, '')),
       pinned: !!settings?.pinned, current: entry === current };
@@ -61,7 +60,7 @@ export function ProjectListProvider({ children }: { children: ReactNode }) {
   projects.sort((a, b) => Number(b.pinned) - Number(a.pinned) || rank(a) - rank(b) ||
     order.indexOf(recentPathKey(a.file || a.root)) - order.indexOf(recentPathKey(b.file || b.root)));
 
-  const changeMeta = (key: string, patch: Metadata) => setMeta(previous => {
+  const changeMeta = (key: string, patch: ProjectMetadata) => setMeta(previous => {
     const next = { ...previous, [key]: { ...previous[key], ...patch } };
     localStorage.setItem('codenode.projectNavigation', JSON.stringify(next));
     return next;

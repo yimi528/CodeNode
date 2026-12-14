@@ -53,7 +53,7 @@ export default function GoalTaskOutcome({ goal, task, root, locked }: { goal: Go
     if (disabled || !answer.trim()) return;
     setBusy(true); setNotice('');
     try {
-      const result = await window.codenode!.goalDecisionResolve(root, id, answer.trim());
+      const result = await window.codenode!.goalDecisionResolve(root, id, answer.trim(), undefined, goal.decisions.find(item=>item.id===id)?.revision);
       if (useProjectStore.getState().root !== root) return;
       if (!result.ok) throw Error(result.error || '决定保存失败');
       setAnswer(''); await refresh(root); setNotice('决定已保存，可重新检查运行资格。');

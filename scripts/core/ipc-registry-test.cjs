@@ -15,6 +15,7 @@ const os = require('os');
 const path = require('path');
 
 const EXPECTED = {
+  'chatArchive.cjs': ['chat-archive:save','chat-archive:list','chat-archive:read','chat-archive:restored'],
   'branches.cjs': ['branches:list','branches:checkpoint','branches:fork','branches:context','branches:compare','branches:preview-adopt','branches:adopt','branches:archive'],
   'backend.cjs': ['agent:backend-save', 'agent:backend-status', 'agent:backend-control'],
   'models.cjs': ['models:list', 'models:save', 'models:delete', 'models:active', 'models:discover', 'models:connect'],
@@ -22,12 +23,12 @@ const EXPECTED = {
   'webSearch.cjs': ['agent:web-search-check', 'agent:web-search-save'],
   'project.cjs': [
     'graph:save', 'graph:open',
-    'project:choose', 'project:create', 'project:recent-list', 'project:recent-remember', 'project:recent-forget', 'project:recent-clear', 'project:list', 'project:read', 'project:open-document', 'project:write', 'project:search',
+    'project:choose', 'project:create-draft', 'project:create', 'project:recent-list', 'project:recent-remember', 'project:recent-forget', 'project:recent-clear', 'project:execution', 'project:history', 'project:architecture-bind', 'project:architecture', 'project:list', 'project:read', 'project:open-document', 'project:write', 'project:search',
     'project:run', 'project:run:start', 'project:run:stop', 'project:run:input', 'project:workflow-state', 'project:workflow-execute',
     'project:save', 'project:load', 'extensions:list', 'extensions:add', 'skills:install-github',
   ],
   'agent.cjs': [
-    'message:copy','agent:feedback-state',
+    'conversation:handoff', 'message:copy','agent:feedback-state',
     'trellis:project', 'trellis:context', 'trellis:select',
     'trellis:write-info', 'trellis:propose', 'trellis:apply', 'trellis:canvas',
     'trellis:proposal-read',
@@ -36,7 +37,7 @@ const EXPECTED = {
     'agent:config', 'agent:rag-check', 'agent:rag-save', 'agent:editing-save', 'agent:execution-save', 'agent:greeting', 'agent:tools', 'agent:runs',
     'agent:scheduling-save',
     'goal:list', 'goal:scheduler-bind', 'goal:execution-start', 'goal:execution-stop', 'goal:create', 'goal:update', 'goal:token-usage-reconcile', 'goal:cost-reconcile', 'goal:auto-advance-claim', 'goal:auto-advance-release', 'goal:task-create', 'goal:task-batch-create', 'goal:task-delete-planned', 'goal:task-update', 'goal:plan-propose', 'goal:run-review', 'goal:run-review-confirm',
-    'goal:decision-create', 'goal:decision-resolve', 'goal:verify', 'goal:audit',
+    'goal:decision-create', 'goal:decision-resolve', 'goal:decision-change', 'goal:verify', 'goal:audit',
     'goal:can-run', 'goal:context-add', 'goal:experience-confirm', 'goal:context-for-role', 'goal:wait-observe', 'goal:wait-check',
     'agent:cost-settings-save',
     'agent:resume-plan', 'agent:resume-start', 'agent:chat', 'agent:stop',

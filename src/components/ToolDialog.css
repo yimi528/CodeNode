@@ -71,7 +71,7 @@
 .tool-dialog-level.lv-write {
   color: #fde68a;
   background: rgba(245, 158, 11, 0.15);
-  border: 1px solid rgba(245, 158, 11, 0.35);
+  border: 1px solid var(--glass-border, var(--border));
 }
 
 .tool-dialog-level.lv-low {
@@ -174,7 +174,7 @@
 
 .chat-input:focus {
   outline: none;
-  border-color: #f59e0b;
+  border-color: var(--glass-border, var(--border));
 }
 
 .chat-children {
@@ -197,7 +197,7 @@
   padding: 2px 8px;
   border-radius: 999px;
   background: rgba(245, 158, 11, 0.15);
-  border: 1px solid rgba(245, 158, 11, 0.4);
+  border: 1px solid var(--glass-border, var(--border));
   color: var(--text);
 }
 
@@ -213,7 +213,7 @@
 
 .chat-btn-send {
   background: rgba(245, 158, 11, 0.2);
-  border-color: #f59e0b;
+  border-color: var(--glass-border, var(--border));
 }
 
 .chat-btn-send:hover:not(:disabled) {

@@ -201,7 +201,7 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (starting) return;
-      if (document.activeElement?.closest('.tool-dialog')) return;
+      if (document.activeElement?.closest('.tool-dialog') || document.querySelector('dialog.execution-history[open],dialog.arch-changes[open]')) return;
       if (useUiStore.getState().tutorialOpen || useUiStore.getState().appPage !== 'workbench') return;
       if (useUiStore.getState().settingsOpen || useUiStore.getState().modelManagerOpen) return;
       if (e.key === 'Escape' && useUiStore.getState().stageReplayOpen) {
@@ -233,6 +233,10 @@ export default function App() {
       }
       const overview = !replay && ui.preferences.workbenchView === 'overview' && ui.sideTab !== 'project';
       if (overview && !(mod && key === 's')) return;
+
+      // The execution layer is read-only. Never forward its shortcuts to the hidden graph.
+      if (!replay && ui.sideTab !== 'project' && document.querySelector('.ec-view') &&
+          !(mod && ['s','n','o'].includes(key))) return;
 
       // 删除选中节点。
       // 与画布节点的分工：焦点落在画布节点内部（.vs-scope）时让位——由画布节点自己的快捷键删图形，

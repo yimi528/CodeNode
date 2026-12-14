@@ -20,6 +20,7 @@
 
 const { AgentToolResult } = require('../result.cjs');
 const profiles = require('../profiles.cjs');
+const { guidance } = require('../toolExamples.cjs');
 
 /** 一次最多启用几个（防止模型一句查询把整个面拉回来 —— 那就等于没裁） */
 const MAX_ENABLE = 10;
@@ -28,7 +29,7 @@ const MAX_LIST = 12;
 
 const DESCRIPTION =
   '按功能词搜索「本次任务没下发给你的工具」并启用它们（从下一轮开始可调用）。' +
-  '当你需要画布/子代理/联网/批量编辑等现在看不到的能力时用它；query 写功能词（如「画布节点」「子代理」「联网」）。';
+  'query 写功能词（如「画布节点」「子代理」「联网」「本地编排」）；也可写工具全名获取参数示例。';
 
 const INPUT_SCHEMA = {
   type: 'object',
@@ -87,7 +88,7 @@ function register(registry) {
       const all = registry.registeredExecutorNames();
       const hidden = all.filter((n) => !exposed.has(n));
 
-      if (!hidden.length) {
+      if (!hidden.length && !registry.isExposed(query)) {
         const text = '当前没有未下发的工具：本次 run 的工具面就是全部工具。';
         return AgentToolResult.ok(text, { enabled: [], hidden: [], matched: 0 }, { modelContent: text });
       }
@@ -103,7 +104,7 @@ function register(registry) {
       const requested = exact ? [exact] : familyMembers;
       const picks = requested.filter(name => !exposed.has(name));
       if (requested.length && !picks.length) {
-        const text = '工具 ' + publicName + ' 已在当前工具面，可以直接调用。';
+        const text = '工具 ' + publicName + ' 已在当前工具面，可以直接调用。' + guidance(registry,publicName);
         return AgentToolResult.ok(text, { enabled: [], hidden, matched: 0 }, { modelContent: text });
       }
       if (!requested.length) {
@@ -147,6 +148,7 @@ function register(registry) {
       });
       const text =
         '已启用以下工具或动作（**从下一轮开始**可以调用）：\n' + lines.join('\n') +
+        (published.length === 1 ? guidance(registry,published[0]) : '') +
         '\n（本次 run 的工具面只增不减；如还需要别的能力，再调用一次 discover_tools 换功能词。）';
       return AgentToolResult.ok(
         text,

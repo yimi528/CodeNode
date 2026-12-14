@@ -58,7 +58,7 @@ app.whenReady().then(async () => {
       const titleRect=title.getBoundingClientRect();
       const center={x:rect.left+rect.width/2,y:titleRect.top+8};
       const hit=document.elementFromPoint(center.x,center.y);
-      return {width:canvas.width,height:canvas.height,background:style.backgroundColor,border:style.border,
+      return {width:canvas.width,height:canvas.height,background:style.backgroundColor,border:style.border,borderColor:style.borderColor,
         radius:style.borderRadius,titleWrap:title.offsetHeight>20,
         promptWrap:prompt.clientHeight>48&&prompt.scrollHeight<=prompt.clientHeight+1&&prompt.scrollWidth<=prompt.clientWidth+1,
         nativeResize:getComputedStyle(prompt).resize,
@@ -69,6 +69,8 @@ app.whenReady().then(async () => {
     assert.ok(before.width > 500 && before.height > 300, JSON.stringify(before));
     assert.ok(before.titleWrap && before.promptWrap, 'long titles and prompts should wrap and grow inside the card');
     assert.equal(before.nativeResize, 'none', 'prompt sizing is automatic');
+    const [r,g,b] = before.borderColor.match(/\d+/g).map(Number);
+    assert.ok(Math.max(r,g,b)-Math.min(r,g,b)<16, 'running border follows neutral workbench colors: '+before.borderColor);
     assert.equal(before.hit, 'work', JSON.stringify(before));
     await win.webContents.executeJavaScript(`document.querySelector('[aria-label=拖动画布]').click()`);
     win.webContents.sendInputEvent({type:'mouseMove',x:Math.round(before.center.x),y:Math.round(before.center.y)});
@@ -77,8 +79,8 @@ app.whenReady().then(async () => {
     await new Promise(resolve => setTimeout(resolve, 90));
     const selected = await win.webContents.executeJavaScript(`window.__codenodeStore.getState().selectedId`);
     assert.equal(selected, 'work', 'Workflow card must remain clickable');
-    const selectedStyle = await win.webContents.executeJavaScript(`(()=>{const style=getComputedStyle(document.querySelector('.react-flow__node.selected .wf-workflow-card'));return {background:style.backgroundColor,border:style.border,radius:style.borderRadius};})()`);
-    assert.deepEqual(selectedStyle, { background: before.background, border: before.border, radius: before.radius }, 'selection must keep the same card surface and border');
+    const selectedStyle = await win.webContents.executeJavaScript(`(()=>{const style=getComputedStyle(document.querySelector('.react-flow__node.selected .wf-workflow-card'));return {background:style.backgroundColor,border:style.border,borderColor:style.borderColor,radius:style.borderRadius};})()`);
+    assert.deepEqual(selectedStyle, { background: before.background, border: before.border, borderColor: before.borderColor, radius: before.radius }, 'selection must keep the same card surface and border');
     assert.ok(await win.webContents.executeJavaScript(`document.activeElement.matches('.node-editor textarea') &&
       document.querySelector('.node-actions') && !document.querySelector('.wf-workflow-card textarea') &&
       getComputedStyle(document.querySelector('.react-flow__node.selected .wf-workflow-card')).outlineStyle === 'none'`));
@@ -184,7 +186,8 @@ app.whenReady().then(async () => {
     assert.ok(await js(`document.querySelector('.workflow-scope') && [...document.querySelectorAll('.dock-runs button')].some(b=>b.textContent==='计算数据流')`));
     await click('.dock-close');
     const visibleControls = `[...document.querySelectorAll('.canvas-actions button, .canvas-quick-actions button')].filter(el => el.checkVisibility()).length`;
-    assert.equal(await js(visibleControls), 13);
+    assert.equal(await js(visibleControls), 14);
+    assert.ok(await js(`document.querySelector('[data-tip-heading="项目历史"]')?.checkVisibility()`));
     const quickActionsCentered = `(() => {
       const canvas = document.querySelector('.canvas-wrap').getBoundingClientRect();
       const actions = document.querySelector('.canvas-quick-actions').getBoundingClientRect();
@@ -353,7 +356,7 @@ app.whenReady().then(async () => {
       const action = Menu.getApplicationMenu().getMenuItemById(tab);
       action.click(action, win);
       await new Promise(resolve => setTimeout(resolve, 100));
-      assert.equal(await js(`document.querySelector('.dock-tabs .active')?.textContent`), tab === 'terminal' ? '终端' : '检查点');
+      assert.equal(await js(`document.querySelector('.dock-tabs .active')?.textContent`), tab === 'terminal' ? '终端' : '画布快照');
       await click('.dock-close');
     }
     await click('.activity-bar [aria-label="文件"]');
@@ -369,7 +372,8 @@ app.whenReady().then(async () => {
     await click('.conversation-toggle');
     win.setSize(720, 700);
     await new Promise(resolve => setTimeout(resolve, 480));
-    assert.equal(await js(visibleControls), 13);
+    assert.equal(await js(visibleControls), 14);
+    assert.ok(await js(`document.querySelector('[data-tip-heading="项目历史"]')?.checkVisibility()`));
     assert.ok(await js(quickActionsCentered), '窄窗口中，快捷操作仍应沿画布居中');
     const compact = await js(`(() => {
       const canvas = document.querySelector('.canvas-wrap').getBoundingClientRect();

@@ -250,7 +250,7 @@
 
 /* 收紧态：本轮命中的免打扰规则不生效 —— 用边框/底色提示，不额外加图标噪声 */
 .ap-intent.is-tighten {
-  border-color: rgba(255, 158, 106, 0.34);
+  border-color: var(--glass-border, var(--border));
   background: rgba(255, 158, 106, 0.07);
 }
 
@@ -274,7 +274,7 @@
 .ap-intent-chip.r-low { color: #6ed2a0; border-color: rgba(110, 210, 160, 0.3); }
 .ap-intent-chip.r-medium { color: #78a7ff; border-color: rgba(120, 167, 255, 0.3); }
 .ap-intent-chip.r-high,
-.ap-intent-chip.r-critical { color: #ff9e6a; border-color: rgba(255, 158, 106, 0.34); }
+.ap-intent-chip.r-critical { color: #ff9e6a; border-color: var(--glass-border, var(--border)); }
 .ap-intent-chip.r-unknown { color: #6b7d99; }
 .ap-intent-chip.a-high { color: #6ed2a0; }
 .ap-intent-chip.a-medium { color: #9fb6d8; }

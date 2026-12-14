@@ -5,6 +5,7 @@
   "navigationOpen": true,
   "conversationOpen": true,
   "autoCollapseSidebars": true,
+  "autoExecutionCanvas": false,
   "menuActions": [
     {
       "id": "properties",

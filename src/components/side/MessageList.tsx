@@ -1,5 +1,6 @@
 import { lazy, memo, Suspense, useState } from 'react';
 import type { SessionMsg } from '../../types';
+import DeliveryCard from './DeliveryCard';
 import FileChangesCard from './FileChangesCard';
 import { CanvasIconButton } from '../CanvasIcons';
 import { useSessionStore } from '../../store/sessionStore';
@@ -120,7 +121,9 @@ export function MessageView({ msg, isLatest = true, isStreaming = false, phase, 
         {display.text && <Suspense fallback={display.text}><MessageMarkdown text={display.text} /></Suspense>}
         {display.revealing && <span className="cs-typewriter-cursor" aria-hidden="true" />}
       </div>}
-      <FileChangesCard message={msg} />
+      {msg.status !== 'running' && (msg.codeVerification || (msg.taskAcceptance && msg.taskAcceptance.status !== 'unconfigured')) ?
+        <DeliveryCard key={msg.run?.id} message={msg} isLatest={isLatest} /> :
+        <FileChangesCard message={msg} />}
       {msg.content && msg.status !== 'running' && !display.revealing ? (
         <div className="cs-msg-feedback">
           <CanvasIconButton icon="duplicate" label="复制回答" onClick={copy} />

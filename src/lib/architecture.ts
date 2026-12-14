@@ -16,3 +16,9 @@ export type ArchitectureResult = {
     sections: ArchitectureSite[][];
   } | null;
 };
+
+export type ArchitectureVersions = { rows: {id:string;savedAt:number}[]; truncated:boolean };
+export type ArchitectureChanges = {
+  beforeId:string; afterId:string; count:number; truncated:boolean;
+  rows:{from:string;to:string;kind:string;before:number;after:number;change:'added'|'removed'|'count'}[];
+};

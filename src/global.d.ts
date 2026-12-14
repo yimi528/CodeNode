@@ -308,7 +308,8 @@ interface CodenodeApi {
   goalRunReview: (root:string|null,goalId:string,taskId:string,runId:string)=>Promise<{ok:boolean;error?:string;value?:{runId:string;status:string;state?:string|null;backend:string;startedAt?:string|null;finishedAt?:string|null;stopReason?:string|null;changesAvailable:boolean;changesComplete:boolean;changeScope:string;totalFiles:number;truncated:boolean;files:Array<{path:string;kind:string;before:string|null;after:string|null}>;projectFingerprint:string;projectSnapshotComplete:boolean}}>;
   goalRunReviewConfirm: (root:string|null,goalId:string,taskId:string,runId:string,projectFingerprint:string)=>Promise<{ok:boolean;error?:string;value?:{runId:string;projectFingerprint:string;projectSnapshotComplete:boolean;reviewedAt:string}}>;
   goalDecisionCreate: (root:string|null,goalId:string,input:{question:string;options:string[];taskIds?:string[]})=>Promise<{ok:boolean;error?:string;value?:any}>;
-  goalDecisionResolve: (root:string|null,decisionId:string,value:string,reason?:string)=>Promise<{ok:boolean;error?:string;value?:any}>;
+  goalDecisionChange: (root:string|null,input:{action:'supersede'|'withdraw'|'conflict';id:string;revision:number;otherId?:string;otherRevision?:number;clause?:string;retained?:string;reason:string})=>Promise<{ok:boolean;error?:string;value?:any}>;
+  goalDecisionResolve: (root:string|null,decisionId:string,value:string,reason?:string,expectedRevision?:number)=>Promise<{ok:boolean;error?:string;value?:any}>;
   goalVerify: (root:string|null,goalId:string,taskId:string|null,criterionId:string|null,command:string)=>Promise<{ok:boolean;error?:string;status?:string;runId?:string;output?:string;exitCode?:number;evidence?:any;filesChangedDuringCheck?:boolean}>;
   goalAudit: (root:string|null,goalId:string)=>Promise<{ok:boolean;error?:string;value?:any}>;
   goalCanRun: (root:string|null,goalId:string,taskId?:string)=>Promise<{ok:boolean;error?:string;value?:any}>;
@@ -331,6 +332,13 @@ interface CodenodeApi {
   agentTools: (
     root: string | null
   ) => Promise<{ enabled: boolean; tools: AgentToolSpecDto[]; executorNames?: string[] }>;
+  architectureVersions: (root:string)=>Promise<import('./lib/architecture').ArchitectureVersions|null>;
+  architectureCompare: (root:string,beforeId:string,afterId:string)=>Promise<import('./lib/architecture').ArchitectureChanges|null>;
+  projectHistory: (root: string, query: import('./lib/projectHistory').HistoryQuery) => Promise<import('./lib/projectHistory').ProjectHistoryPage | null>;
+  removeHistorySummary: (root:string,runId:string)=>Promise<{removed:boolean;cancelled?:boolean}|null>;
+  historyHandoff: (root: string, runId: string) => Promise<import('./lib/projectHistory').HandoffPreview | null>;
+  historyDecision: (root: string, query: { goalId: string; taskId: string | null; decisionId: string; revision?: number }) => Promise<import('./lib/projectHistory').DecisionVersion | null>;
+  readExecution: (root: string, id: string, cursor?: import('./lib/execution').ExecutionCursor) => Promise<import('./lib/execution').Execution | null>;
   agentRuns: (root: string | null) => Promise<Array<{
     runId: string | null;
     status: string;
@@ -515,6 +523,7 @@ interface CodenodeApi {
   finishChatRestore: (key: string, archivedAt: string) => Promise<void>;
   conversationHandoff: (root: string, notes: unknown, modelId?: string | null) => Promise<{ ok: boolean; value?: {rules:string;changes:string;next:string}; error?: string }>;
   agentChat: (payload: {
+    historySources?: string[];
     historyRevision?: string;
     composerOverrides?: import('./types').ComposerOverrides;
     acceptance?: import('./lib/taskAcceptance').TaskAcceptanceContract;

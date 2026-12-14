@@ -19,6 +19,11 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
+// Keep scripted turns out of the user's editable personality and future packages.
+const personality = fs.mkdtempSync(path.join(os.tmpdir(),'codenode-intent-soul-'));
+process.env.CODENODE_SOUL_FILE = path.join(personality, 'soul.md');
+process.once('exit', () => fs.rmSync(personality, {recursive:true,force:true}));
+
 const intent = require("../../electron/intent.cjs");
 const taskRouter = require("../../electron/taskRouter.cjs");
 const runStore = require("../../electron/runStore.cjs");

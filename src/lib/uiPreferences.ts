@@ -3,6 +3,7 @@ import outputUi from '../../config/ui.output.json';
 export const CANVAS_ACTIONS = defaults.menuActions;
 export interface UiPreferences {
   advancedMode: boolean;
+  autoExecutionCanvas: boolean;
   vectorEditorEnabled: boolean;
   workbenchView: 'overview'|'conversation'|'canvas';
   showShortcuts: boolean;
@@ -21,7 +22,7 @@ export const DEFAULT_UI_PREFERENCES: UiPreferences = { ...defaultPreferences,wor
 export function normalizeUiPreferences(value: unknown): UiPreferences {
   const raw = value && typeof value === 'object' ? value as Partial<UiPreferences> : {};
   const next = { ...DEFAULT_UI_PREFERENCES };
-  for (const key of ['advancedMode','vectorEditorEnabled','showShortcuts','hideDisabledActions','navigationOpen','conversationOpen','autoCollapseSidebars','autoSaveEnabled','typewriterEnabled'] as const) {
+  for (const key of ['advancedMode','autoExecutionCanvas','vectorEditorEnabled','showShortcuts','hideDisabledActions','navigationOpen','conversationOpen','autoCollapseSidebars','autoSaveEnabled','typewriterEnabled'] as const) {
     if (typeof raw[key] === 'boolean') next[key] = raw[key];
   }
   if (Number(raw.preferenceVersion || 0) < 5) {

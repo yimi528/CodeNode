@@ -6,6 +6,12 @@
  *   - root：工程目录（必填）
  *   - file：该工程的 .cnode 文件路径（可选；有它就能直接加载工程内容）
  */
+export type ProjectMetadata = { name?: string; pinned?: boolean; hidden?: boolean };
+export function readProjectNavigation(): Record<string, ProjectMetadata> {
+  try { return JSON.parse(localStorage.getItem('codenode.projectNavigation') || 'null') ?? {}; }
+  catch { return {}; }
+}
+
 export type RecentProject = {
   root: string;
   file?: string;

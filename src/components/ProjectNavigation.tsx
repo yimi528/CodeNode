@@ -103,7 +103,7 @@ export default function ProjectNavigation() {
       </div>
     </div>
     <div className="project-nav-title">
-      <span>工作区</span>
+      <span><CanvasIcon name="layout" />工作区</span>
       <button type="button" className="workspace-open-folder" title="打开文件夹" aria-label="打开文件夹"
         disabled={streaming || busy} onClick={() => void act(async () => {
           if (!await openProject()) return false;

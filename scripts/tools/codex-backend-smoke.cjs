@@ -13,7 +13,8 @@ const timeout = setTimeout(() => controller.abort(), 90000);
 const events = [];
 fs.writeFileSync(path.join(root, 'message.txt'), 'CODENODE_P0_LIVE_7391\n');
 runExternal({ projectRoot: root, requestId: 'live-readonly', sessionId: 'live-session',
-  settings: { ...backendConfig.defaults, backend: 'codex' }, cfg: agent.loadConfig(null), signal: controller.signal,
+  settings: { ...backendConfig.defaults, backend: 'codex', model: process.env.CODENODE_SMOKE_MODEL || backendConfig.defaults.model },
+  cfg: agent.loadConfig(null), signal: controller.signal,
   reasoningEffort: 'low',
   prompt: 'Read message.txt in the current directory. Return its exact content. Do not modify any file. Do not start subagents.',
   confirm: async () => false, onDelta: event => { events.push(event.kind); if (event.kind !== 'content' && event.kind !== 'reasoning') console.log('event:', event.kind); if (event.kind === 'backend_approval' && event.phase === 'requested') fs.writeFileSync(path.join(__dirname, '../../.cache/p0-readonly-approval.json'), JSON.stringify(require('../../electron/redaction.cjs').redact(event), null, 2)); },
@@ -23,6 +24,12 @@ runExternal({ projectRoot: root, requestId: 'live-readonly', sessionId: 'live-se
     stopReason: result.stopReason, usage: result.usage, changes: result.changes, events }));
   assert.equal(result.ok, true); assert.match(result.reply, /CODENODE_P0_LIVE_7391/);
   assert.equal(result.changes.files.length, 0);
+  const record = require('../../electron/projectMemory.cjs').read(root, result.runId);
+  assert.ok(record.saved && record.sourceAvailable && !record.partial);
+  assert.equal(record.backend, 'codex');
+  assert.equal(record.files.length, 0);
+  assert.equal(record.acceptance?.status, 'unconfigured');
+  console.log('CODEX EXECUTION HISTORY: PASS', record.calls.length, 'recorded calls');
 }).catch(error => { console.error(error); process.exitCode = 1; }).finally(() => {
   clearTimeout(timeout);
   if (path.dirname(root) === fs.realpathSync(os.tmpdir()) && path.basename(root).startsWith('codenode-codex-live-')) fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
