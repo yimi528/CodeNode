@@ -28,7 +28,7 @@ export default function GoalDecision({item,decisions,tasks,disabled,resolve,subm
   const valid=!!reason.trim() && (action==='withdraw' || !!other) && (action!=='supersede' || validClause);
   const version=item.revision || 1;
   const change=item.lastChange;
-  return <div className="goal-item goal-decision">
+  return <div className="goal-item goal-decision" data-decision-id={item.id}>
     <span>{item.status==='open'?'待决定':item.status==='superseded'?'已被替代':'已决定'} · {item.question}</span>
     <small>第 {version} 版 · {item.taskIds?.length ? '指定任务 · '+item.taskIds.map(id=>tasks.find(t=>t.id===id)?.title || id).join('、') : '整个目标'}</small>
     {change && <small>{change.action==='withdraw'?'已撤回':change.action==='conflict'?'存在冲突':'替代决定 '+(decisions.find(d=>d.id===change.successorId)?.question || change.successorId)} · {change.changeReason}</small>}

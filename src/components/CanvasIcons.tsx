@@ -1,6 +1,14 @@
 import type { ButtonHTMLAttributes } from 'react';
 
 const paths = {
+  inbox: 'M3 13l3-8h12l3 8v6H3zm0 0h5l1.8 2h4.4l1.8-2h5',
+  list: 'M8 6h13M8 12h13M8 18h13M3 6h.7M3 12h.7M3 18h.7',
+  search: 'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0zm-2 5 6 6',
+  close: 'M6 6l12 12M6 18 18 6',
+  open: 'M6 18 18 6M7 6h11v11',
+  chart: 'M5 19v-6m7 6V5m7 14V9',
+  question: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0zM9.5 9a2.6 2.6 0 1 1 4.2 2.3c-1.1.9-1.7 1-1.7 2.2M12 16.8v.15',
+  import: 'M12 3v12m-4-4 4 4 4-4M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4',
   sun: 'M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0zM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
   moon: 'M20.5 14A8.8 8.8 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z',
   undo: 'M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-2',

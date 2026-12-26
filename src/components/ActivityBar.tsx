@@ -8,6 +8,10 @@ const railIcons = {
     <path d="m3 12.4 9 5 9-5m-18 4.2 9 5 9-5" />
   </>,
   files: <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />,
+  inbox: <>
+    <path d="M3 13.5 6.2 5h11.6l3.2 8.5V19H3z" />
+    <path d="M3 13h5.5l1.6 2h3.8l1.6-2H21M9 9h6" />
+  </>,
   plugins: <>
     <rect x="3" y="4" width="7" height="7" rx="1.7" />
     <rect x="3" y="14" width="7" height="7" rx="1.7" />
@@ -44,6 +48,8 @@ export default function ActivityBar({ showTasks }: { showTasks: boolean }) {
     <div className="activity-bar-links">
       <button title="工作台" aria-label="工作台" aria-current={appPage === 'workbench' && !filesActive ? 'page' : undefined}
         onClick={() => { setAppPage('workbench'); setSideTab('agent'); }}><RailIcon kind="workbench" /></button>
+      <button title="任务收件箱 · 跨项目" aria-label="任务收件箱" aria-current={appPage === 'inbox' ? 'page' : undefined}
+        onClick={() => setAppPage('inbox')}><RailIcon kind="inbox" /></button>
       <button title="文件 (Ctrl+P)" aria-label="文件" aria-current={filesActive ? 'page' : undefined}
         disabled={!hasProject} onClick={() => setSideTab('project')}><RailIcon kind="files" /></button>
       <button title="插件" aria-label="插件" aria-current={appPage === 'plugins' ? 'page' : undefined}

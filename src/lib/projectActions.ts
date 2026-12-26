@@ -373,10 +373,17 @@ export function openRecentProject(entry: { root: string; file?: string; name?: s
     const api = window.codenode;
     const target = entry.root;
     if (!api || !target) return false;
+    const previous = useProjectStore.getState();
+    if (previous.root && sameRecentProject(entry, {root:previous.root})) return true;
+    // Loading may create a workspace binding and listing changes the history
+    // scope in main. Let a cancelled switch leave both projects untouched.
+    const draft = previous.dirty ? {selected:previous.selected, draft:previous.draft} : undefined;
+    if (isSending() || !await canLeaveProject() || isSending()) return false;
     const loaded = await api.loadProject(target);
     if (!loaded.ok) throw Error('打开工作区失败：' + (loaded.error || target));
     const file = loaded.filePath || null;
-    if (!await enterProject(entry.root, file, loaded.data)) return false;
+    // Revalidate changes made while the target was loading.
+    if (!await enterProject(entry.root, file, loaded.data, draft)) return false;
     useUiStore.getState().setToast(file ? '已打开最近工程：' + nameOf(file) : '已打开最近工程目录：' + entry.root);
     return true;
   });

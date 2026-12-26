@@ -29,6 +29,22 @@ Typing `/plan <task goal>` makes CodeNode use its built-in planning model to gen
 
 An existing agent `update_plan` plan can also be imported once from the plan card with "Generate editable workflow"; later canvas edits are never overwritten by the plan card.
 
+## Cross-project task inbox
+
+Choose **任务收件箱** in the left rail to see a single list of decisions, blockers and work awaiting acceptance. Filter by project or use ⌘F / Ctrl+F to search titles, run IDs and files. Select a task to open the reader, then expand the handoff or evidence. Use the arrows to move between tasks and Esc to return to the list. The inbox keeps project switching disabled while an agent is busy.
+
+The inbox refreshes visible recent projects every 30 seconds while open. It reads goals, journals, checkpoints and saved summaries without starting recovery. It limits each project to 500 tasks or empty goals and 150 recent runs. Priorities account for urgency, distinct downstream dependants, waiting time and direct requests. CodeNode compares current file fingerprints and criterion versions across all required checks. It flags stale and incomplete evidence without rerunning any commands. Each refresh compares up to 16 standalone acceptance proofs per project.
+
+**需留意** flags stale activity without a live request, three consecutive matching tool inputs and results, and potentially overlapping independent tasks with the same title. Disjoint write scopes are excluded. **全部任务** includes cancelled work, routine waits and older standalone changes with no configured acceptance checks. Those changes leave the main queue after seven days. Hiding a reminder affects only the current window.
+
+**连接 Codex** opts in to read-only syncing of up to 100 recent interactive threads from the current account using [Codex App Server](https://developers.openai.com/codex/app-server/). Requires a compatible installed CLI. Select **断开 Codex** under **更多操作** to disconnect. For threads already in scope, the inbox checks the local turn index and verifies the identity of continuation segments. Missing or incompatible data leaves status unconfirmed. Each turn shows evidence from up to 24 operational items and five in-project paths. Use **回到 Codex** to return through the registered desktop handler. The app rechecks access before opening a thread.
+
+The local handoff covers progress, evidence, why you are needed and the next action. Optionally attach up to 160 characters from the first line of the latest public assistant update in the selected turn. **复制交接** copies the handoff, including any displayed excerpt, to the clipboard without sending it.
+
+Open **工作统计** from the sidebar or the **更多操作** menu for paired CodeNode responses, confirmed decisions, manual reviews, requests outstanding for at least 24 hours and evidence coverage. Incomplete records may undercount. Daily foreground time pauses on blur or after 60 seconds of inactivity. **已理清上下文** records foreground review time for the selected item. The median uses up to 100 local samples of at most 30 minutes each. Clear timings under **统计口径**. Acknowledging the timer leaves task status unchanged.
+
+Use **更多操作 → 导入快照** for an [external task snapshot](canvas-and-goals.zh-CN.md#跨项目任务收件箱) in UTF-8 JSON, up to 512 KB and 500 tasks. A successful import replaces the previous snapshot in this window. Imported text cannot address a local workspace, run commands or connect to an external session.
+
 ## Goals
 
 `/goal <description>` opens the goal form, asks for at least one verifiable acceptance condition and creates a Goal. CodeNode then generates a task-graph preview that you confirm before it is written into the Goal.

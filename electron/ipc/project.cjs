@@ -143,7 +143,8 @@ function auditLog(projectRoot, entry) {
  * @param {{
  *   ipcMain: import('electron').IpcMain,
  *   dialog: import('electron').Dialog,
- *   shell?: Pick<typeof import('electron').shell, 'openPath'>,
+ *   shell?: Pick<typeof import('electron').shell, 'openPath'> & Partial<Pick<typeof import('electron').shell, 'openExternal'>>,
+ *   isInternalUrl?: (url:string) => boolean,
  *   getFocusedWindow: () => import('electron').BrowserWindow | null,
  *   sandbox: any,
  *   runWorkflowChat: (event: any, payload: any) => Promise<any>,
@@ -348,6 +349,23 @@ function register(ctx) {
 
   // Bind history reads to a project successfully listed by this renderer.
   const opened = new WeakMap();
+  ipcMain.handle('project:codex-inbox', require('../codexInbox.cjs').createHandler(ctx));
+  // The inbox may read a limited projection of recent workspaces only.
+  // Never grant history, execution or file access as a side effect of listing.
+  ipcMain.handle('project:inbox', async (event, root) => {
+    try {
+      if (!event.sender?.mainFrame || event.senderFrame !== event.sender.mainFrame ||
+          typeof root !== 'string' || !path.isAbsolute(root)) return null;
+      const allowed = () => opened.get(event.sender) === root ||
+        recentProjects.read(userDataDir()).some(entry => entry?.root === root);
+      if (!allowed()) return null;
+      const actual = await fsp.realpath(root);
+      if (!(await fsp.stat(actual)).isDirectory()) return null;
+      const result = await require('../taskInbox.cjs').read(actual);
+      return allowed() && event.senderFrame === event.sender.mainFrame && await fsp.realpath(root) === actual
+        ? {...result,group:require('../codexInbox.cjs').projectGroup(actual)} : null;
+    } catch { return null; }
+  });
   // One immutable snapshot per renderer keeps pagination consistent while
   // the journal is still growing. A newer read invalidates older cursors.
   const snapshots = new WeakMap();

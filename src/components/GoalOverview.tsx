@@ -43,7 +43,7 @@ function GoalNameForm({ goal, root }: { goal: GoalItem; root: string | null }) {
 
 export default function GoalOverview() {
   const root = useProjectStore(s => s.root);
-  const { goals, selectedGoalId, select, refresh, error, pendingDraft, clearDraft } = useGoalControlStore();
+  const { goals, selectedGoalId, select, refresh, error, pendingDraft, clearDraft, inboxTarget, loadedRoot, loading } = useGoalControlStore();
   const [drafts, setDrafts] = useState<GoalDraft[]>([]);
   const [widths, setWidths] = useState<Record<string, number>>({});
   const [availableWidth, setAvailableWidth] = useState(940);
@@ -87,6 +87,35 @@ export default function GoalOverview() {
   useEffect(() => {
     if (editor) editorRef.current?.querySelector<HTMLButtonElement>('[aria-label="关闭目标编辑"]')?.focus();
   }, [editor, selectedGoalId]);
+
+  useEffect(() => {
+    if (!inboxTarget || loading || useGoalControlStore.getState().inboxTarget !== inboxTarget) return;
+    if (inboxTarget.root !== root || error) {
+      useGoalControlStore.setState({inboxTarget:undefined});
+      return;
+    }
+    if (loadedRoot !== root) return;
+    const {goalId, taskId, decisionId, section} = inboxTarget;
+    const goal = goals.find(g => g.id === goalId && g.status !== 'archived');
+    useGoalControlStore.setState({inboxTarget:undefined});
+    if (!goal || taskId && !goal.tasks.some(t => t.id === taskId) ||
+        decisionId && !goal.decisions.some(d => d.id === decisionId && d.status === 'open')) {
+      useUiStore.getState().setToast('事项已更新，请返回收件箱刷新。');
+      return;
+    }
+    select(goalId, taskId || null);
+    setEditor(true);
+    requestAnimationFrame(() => {
+      if (root !== useProjectStore.getState().root || useGoalControlStore.getState().selectedGoalId !== goalId) return;
+      const target = editorRef.current?.querySelector<HTMLElement>(decisionId ? '[data-decision-id="' + CSS.escape(decisionId) + '"]'
+        : section ? '[data-inbox-section="' + section + '"]' : '.goal-task-detail');
+      if (!target) return;
+      const details = target.closest('details');
+      if (details) details.open = true;
+      target.querySelector<HTMLElement>(decisionId ? 'input' : 'summary')?.focus({preventScroll:true});
+      target.scrollIntoView({block:'center'});
+    });
+  }, [root, inboxTarget, loadedRoot, loading, error, goals, select]);
 
   const addDraft = () => {
     const draft = { id: 'draft-' + ++nextDraft.current, objective: '', autoPlan: false };

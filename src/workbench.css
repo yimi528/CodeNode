@@ -961,6 +961,20 @@
 .glass-theme .settings-layout > nav button[aria-pressed="true"] {
   color: var(--glass-text); background: color-mix(in srgb, #72ace4 24%, var(--workbench-frame));
 }
+.glass-theme.theme-light .settings-layout > nav button[aria-pressed="true"] { background: var(--glass-selected); }
+
+/* Keep the floating versions of both panels framed on narrow windows. */
+@media (min-width: 801px) {
+  .app.glass-theme.ui-clean.theme-light .app-shell .project-navigation {
+    margin-block: 0; padding-block: 25px; border-width: 0 1px 0 0;
+    border-color: var(--glass-edge); border-radius: 0; backdrop-filter: none;
+  }
+}
+@container workspace (min-width: 661px) {
+  .app.glass-theme.ui-clean.theme-light .workspace-main .conversation-workspace.conversation-right {
+    border-color: transparent; border-left-color: var(--glass-edge); border-radius: 0;
+  }
+}
 .settings-disclosure { margin: 0; border-bottom: 1px solid var(--glass-border); }
 .settings-disclosure > summary { cursor: pointer; padding: 13px 0; font-size: 13px; }
 .settings-disclosure > summary small { float: right; color: var(--glass-muted); font-size: 12px; }

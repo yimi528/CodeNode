@@ -199,6 +199,11 @@ interface CodenodeApi {
   openGraph: () => Promise<{ ok: boolean; filePath?: string; data?: ProjectLoadDto; error?: string }>;
   chooseProject: () => Promise<{ ok: boolean; root?: string }>;
   recentProjectsList: () => Promise<{ ok: boolean; projects: Array<{ root: string; file?: string; name: string; openedAt: number }>; error?: string }>;
+  projectInbox: (root: string) => Promise<import('./lib/taskInbox').InboxSnapshot | null>;
+  listCodexInbox: () => Promise<import('./lib/codexInbox').CodexResponse | null>;
+  openCodexThread: (id: string) => Promise<{ok:boolean; error?:string} | null>;
+  codexProgress: (id: string) => Promise<{ok:boolean; excerpt?:string; error?:string} | null>;
+  disconnectCodexInbox: () => Promise<{ok:boolean} | null>;
   recentProjectsRemember: (entry: { root?: string | null; file?: string | null; name?: string; openedAt?: number }) => Promise<{ ok: boolean; projects: Array<{ root: string; file?: string; name: string; openedAt: number }>; error?: string }>;
   recentProjectsForget: (entry: { root?: string; file?: string }) => Promise<{ ok: boolean; projects: Array<{ root: string; file?: string; name: string; openedAt: number }>; error?: string }>;
   recentProjectsClear: () => Promise<{ ok: boolean; projects: Array<{ root: string; file?: string; name: string; openedAt: number }>; error?: string }>;

@@ -27,6 +27,7 @@ const ModelManager = lazy(() => import('./components/ModelManager'));
 const WorkbenchDock = lazy(() => import('./components/WorkbenchDock'));
 const PluginWorkspace = lazy(() => import('./components/PluginWorkspace'));
 const TaskWorkspace = lazy(() => import('./components/TaskWorkspace'));
+const TaskInbox = lazy(() => import('./components/TaskInbox'));
 const FileWorkspace = lazy(() => import('./components/FileWorkspace'));
 const Canvas = lazy(() => import('./components/Canvas'));
 const StageReplayWorkspace = lazy(() => import('./components/StageReplayWorkspace'));
@@ -108,9 +109,9 @@ export default function App() {
   useEffect(() => {
     if (requestedPage === 'tasks' && (!projectRoot || trellisUnavailable)) useUiStore.getState().setAppPage('workbench');
   }, [requestedPage, projectRoot, trellisUnavailable]);
-  const [loadedPages, setLoadedPages] = useState(() => ({ tasks: appPage === 'tasks', plugins: appPage === 'plugins' }));
+  const [loadedPages, setLoadedPages] = useState(() => ({ tasks: appPage === 'tasks', plugins: appPage === 'plugins', inbox: appPage === 'inbox' }));
   useEffect(() => {
-    if (appPage === 'tasks' || appPage === 'plugins') setLoadedPages(current => current[appPage] ? current : { ...current, [appPage]: true });
+    if (appPage !== 'workbench') setLoadedPages(current => current[appPage] ? current : { ...current, [appPage]: true });
   }, [appPage]);
   const sideOpen = useUiStore((s) => s.sideOpen);
   const sideTab = useUiStore(s => s.sideTab);
@@ -348,6 +349,7 @@ export default function App() {
             <Suspense fallback={null}>
               {loadedPages.plugins && <div hidden={appPage !== 'plugins'} inert={appPage !== 'plugins'} className="app-plugin-layer"><PluginWorkspace /></div>}
               {loadedPages.tasks && <TaskWorkspace hidden={appPage !== 'tasks'} />}
+              {loadedPages.inbox && <TaskInbox hidden={appPage !== 'inbox'} />}
             </Suspense>
             <div className="app-workbench-layer" data-inactive={appPage !== 'workbench'} aria-hidden={appPage !== 'workbench'} inert={appPage !== 'workbench'}>
               <div className="app-project-navigation"><ProjectNavigation /></div>

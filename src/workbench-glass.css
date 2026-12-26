@@ -12,13 +12,15 @@
 }
 
 .app.glass-theme.ui-clean.theme-light {
-  --workbench-frame: #eaede8;
+  --workbench-frame: var(--glass-base);
   --workbench-canvas: var(--bg);
   --workbench-rim: var(--glass-border);
   --workbench-highlight: white;
   --workbench-glass: var(--glass-surface);
-  --workbench-backdrop: linear-gradient(145deg, #f5f6f3, #e7ebe6);
+  --workbench-backdrop: var(--app-background);
 }
+.app.glass-theme.ui-clean.theme-light .project-navigation { box-shadow: none; border-radius: 12px; }
+.app.glass-theme.ui-clean.theme-light .activity-bar button[aria-current="page"] { color: var(--glass-text); background: var(--glass-selected); box-shadow: none; }
 .theme-light .workspace-canvas :is(.canvas-quick-actions, .canvas-view-strip),
 .theme-light .status-toast:not(:empty) { background: var(--glass-sheet); }
 .glass-theme.ui-clean.theme-light .toolbar .workbench-view-switch button[aria-current="page"] {

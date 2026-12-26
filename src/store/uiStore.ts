@@ -23,7 +23,7 @@ function savedTheme(): Theme {
 const initialPreferences = { ...loadUiPreferences(), workbenchView: 'conversation' as const, conversationOpen: true };
 
 interface UiState {
-  appPage: 'workbench' | 'plugins' | 'tasks';
+  appPage: 'workbench' | 'plugins' | 'tasks' | 'inbox';
   setAppPage: (page: UiState['appPage']) => void;
   stageReplayOpen: boolean;
   stageReplayTarget: { scope: string; nodeId: string } | null;

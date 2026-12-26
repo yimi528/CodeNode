@@ -10,23 +10,23 @@
 }
 .glass-theme.theme-light .conversation-right,
 .glass-theme.hermes-picker-layer.theme-light {
-  --chat-panel: #f5f5f2;
+  --chat-panel: #fff;
   --chat-paper: #fff;
-  --chat-ink: #242623;
-  --chat-detail: #60635e;
-  --chat-hairline: rgba(31, 38, 30, .14);
-  --chat-hover: rgba(31, 38, 30, .06);
-  --chat-shadow: 0 2px 6px rgba(31, 38, 30, .05), 0 7px 20px rgba(31, 38, 30, .04);
+  --chat-ink: #1d1d1f;
+  --chat-detail: #606066;
+  --chat-hairline: rgba(0, 0, 0, .11);
+  --chat-hover: rgba(0, 0, 0, .045);
+  --chat-shadow: var(--composer-shadow);
   --glass-text: var(--chat-ink);
   --glass-muted: var(--chat-detail);
-  --glass-faint: #696c67;
+  --glass-faint: #74747a;
   --glass-control: var(--chat-hover);
-  --glass-selected: #e8e9e5;
-  --glass-surface: #f1f2ee;
+  --glass-selected: #efeff1;
+  --glass-surface: #fff;
   --glass-sheet: #fff;
   --glass-border: var(--chat-hairline);
   --glass-accent: var(--chat-ink);
-  --glass-shadow: 0 8px 24px rgba(31, 38, 30, .13);
+  --glass-shadow: 0 8px 24px rgba(0, 0, 0, .1);
   color: var(--chat-ink);
   color-scheme: light;
 }

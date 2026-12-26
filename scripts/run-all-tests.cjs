@@ -31,6 +31,8 @@ const CORE = [
   'test:execution-evidence',
   'test:project-memory',
   'test:project-history',
+  'test:task-inbox',
+  'test:codex-inbox',
   'test:decision-history',
   'test:acceptance-proof',
   'test:read-pipeline',
@@ -283,6 +285,7 @@ DISPLAY.push('test:workflow-canvas-ui');
 DISPLAY.push('test:optional-vector-ui');
 DISPLAY.push('test:desktop-acceptance-ui');
 DISPLAY.push('test:execution-evidence-ui');
+DISPLAY.push('test:task-inbox-ui');
 DISPLAY.push('test:decision-history-ui');
 DISPLAY.push('test:token-cost-ui');
 DISPLAY.push('test:scheduling-ui');

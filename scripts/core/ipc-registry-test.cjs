@@ -23,6 +23,7 @@ const EXPECTED = {
   'webSearch.cjs': ['agent:web-search-check', 'agent:web-search-save'],
   'project.cjs': [
     'graph:save', 'graph:open',
+    'project:inbox', 'project:codex-inbox',
     'project:choose', 'project:create-draft', 'project:create', 'project:recent-list', 'project:recent-remember', 'project:recent-forget', 'project:recent-clear', 'project:execution', 'project:history', 'project:architecture-bind', 'project:architecture', 'project:list', 'project:read', 'project:open-document', 'project:write', 'project:search',
     'project:run', 'project:run:start', 'project:run:stop', 'project:run:input', 'project:workflow-state', 'project:workflow-execute',
     'project:save', 'project:load', 'extensions:list', 'extensions:add', 'skills:install-github',
