@@ -71,7 +71,9 @@ CodeNode 不下载 Agent、不使用 npx 自动安装。启动命令从 PATH/Win
 
 ## 权限与隔离
 
-所有外部后端共用同一套 **权限请求策略**：只读拒绝扩权请求，写入逐次询问；ACP 走 `session/request_permission`，Muse Code 走 MSP 的 `approval/request`，语义一致。客户端文件读写在项目边界内运行，提交前检查文件指纹、编辑器草稿和 Task 写入范围；终端复用本地沙箱策略。
+只读模式拒绝扩权请求。桌面端默认拒绝 ACP Agent 发来的 `session/request_permission`，不会为这些请求另外弹窗。只有用户明确授权本次运行完全访问时，桌面端才可选择单次允许。复核并恢复会话不会授予完全访问权限。
+
+启用 `codeNodeTools` 后，ACP Agent 可通过 MCP 调用 CodeNode 工具，具体操作仍按工具权限和审批配置执行。Muse Code 的写入请求通过 MSP 的 `approval/request` 逐次确认。客户端文件读写限于项目边界，提交前检查文件指纹、编辑器草稿和 Task 写入范围。终端复用本地沙箱策略。
 
 外部 Agent 主进程及其子进程现在也通过 CodeNode 的系统隔离层启动。Linux bubblewrap 与可用的 macOS `sandbox-exec` 会限制整个进程树的写入范围：只读模式移除项目写权限，工作区写入模式只开放声明的可写根；模型网络保持可用。Windows Job Object 只能强制进程树生命周期和资源上限，不能提供文件系统边界；`strict` 模式会因此拒绝外部 Agent，`best-effort` 会明确报告 `filesystem` 降级。每轮的 `backend_info.externalAgentIsolation` 与 Run 权限记录是实际生效能力的权威来源。外部用量/费用仍可能未知，详见[运行安全与恢复](run-recovery.zh-CN.md)。
 

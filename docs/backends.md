@@ -71,7 +71,9 @@ The UI conversation and the internal ACP session are managed separately.
 
 ## Permissions and isolation
 
-Every external backend shares the same **permission policy**: read-only requests refuse privilege escalation and writes ask each time — ACP over `session/request_permission`, Muse Code over MSP's `approval/request`, with identical meaning. Client-side file reads and writes stay inside the project boundary and are checked for file fingerprints, editor drafts and Task write scope before submission; the terminal reuses the local sandbox policy.
+Read-only mode rejects privilege escalation. The desktop app denies ACP `session/request_permission` requests by default without opening a second prompt. It can select a one-time grant only when the user has explicitly authorized full access for that run. Reviewing and resuming a session does not grant full access.
+
+With `codeNodeTools` enabled, ACP agents can call CodeNode tools through MCP. Each operation follows the tool's permissions and approval settings. Muse Code requests write approval each time through MSP's `approval/request`. Client-side file reads and writes stay inside the project boundary and are checked for file fingerprints, editor drafts and Task write scope before submission. The terminal reuses the local sandbox policy.
 
 The external Agent process and its descendants now start through CodeNode's OS isolation layer as well. Linux bubblewrap and an available macOS `sandbox-exec` constrain the whole process tree's writable roots: read-only removes project writes, while workspace-write exposes only declared roots; model network access remains available. Windows Job Objects enforce process-tree lifetime and resource limits but not a filesystem boundary, so `strict` rejects the external Agent and `best-effort` reports a `filesystem` degradation. `backend_info.externalAgentIsolation` and the Run permission record are the authoritative per-run capability report. External usage or cost may still be unknown; see [run safety and recovery](run-recovery.md).
 

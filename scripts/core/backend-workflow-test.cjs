@@ -25,9 +25,11 @@ Module._load = function(request, parent, main) { return request === 'electron' ?
 delete process.env.CODENODE_TEST;
 const agentIpc = require('../../electron/ipc/agent.cjs');
 Module._load = oldLoad;
-const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'codenode-backend-workflow-')));
-const userData = path.join(root, '.userdata');
+const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'codenode-backend-workflow-')));
+const root = path.join(tmp, 'project'), userData = path.join(tmp, 'profile');
+fs.mkdirSync(root);
 const events = [];
+const confirmations = [];
 let stoppedRun = null; let approve = false;
 let stopScheduled = false; let stopFailure = null;
 function waitFor(predicate, message, timeoutMs = 5000) {
@@ -54,22 +56,23 @@ const sender = { id: 42, isDestroyed: () => false, send: (channel, payload) => {
       .catch(error => { stopFailure = error; void handlers.get('agent:stop')({ sender }, stoppedRun); });
   }
   if (channel === 'tools:request' && payload.type === 'confirm') {
-    console.log('BACKEND WORKFLOW EVENT: tools:confirm');
+    confirmations.push(payload);
+    const allowed = approve && payload.requestId === 'workflow-resume' && payload.level === 'WRITE';
     setImmediate(() => {
-      ipc.emit('tools:response', { sender }, { id: payload.id, result: { ok: approve } });
+      ipc.emit('tools:response', { sender }, { id: payload.id, result: { ok: allowed } });
     });
   }
 } };
 const event = { sender };
 const config = require('../../config/agent.backends.json');
 async function main() {
-  const settings = { ...config.defaults, backend: 'codex', sandbox: 'workspace-write', executable: process.execPath };
+  const settings = { ...config.defaults, backend: 'codex', sandbox: 'workspace-write', executable: process.execPath, acp: {codeNodeTools:true} };
   require('../../electron/backends/settings.cjs').write(root, userData, 'project', settings);
-  fs.writeFileSync(path.join(root, '.codenode/agent.properties'), 'sandbox.mode=permissive\nediting.lintCommand=node -e "process.exit(0)"\nediting.testCommand=node math.test.cjs\n');
+  fs.writeFileSync(path.join(root, '.codenode/agent.properties'), 'sandbox.mode=permissive\ntools.allowed=write_file\ntools.confirm_writes=true\nediting.lintCommand=node -e "process.exit(0)"\nediting.testCommand=node math.test.cjs\n');
   fs.writeFileSync(path.join(root, 'math.cjs'), 'module.exports=(a,b)=>a-b;\n');
   fs.writeFileSync(path.join(root, 'math.test.cjs'), "require('assert').strictEqual(require('./math.cjs')(2,3),5);\n");
   agentIpc.register({ ipcMain: /** @type {any} */ (ipc), userDataDir: () => userData });
-  require('../../electron/ipc/project.cjs').register({ ipcMain: /** @type {any} */ (ipc),
+  require('../../electron/ipc/project.cjs').register({ ipcMain: /** @type {any} */ (ipc), userDataDir: () => userData,
     dialog: /** @type {any} */ ({ showMessageBox: async () => ({ response: 1 }) }),
     getFocusedWindow: () => /** @type {any} */ ({ webContents: sender }),
     sandbox: require('../../electron/sandbox.cjs'), runWorkflowChat: agentIpc.runWorkflowChat });
@@ -81,15 +84,27 @@ async function main() {
   assert.equal(stopFailure, null, stopFailure?.message);
   assert.equal(interrupted.ok, true); assert.equal(interrupted.executionOk, false);
   assert.equal(fs.existsSync(path.join(root, 'denied.txt')), false);
+  assert.equal(confirmations.length, 0, 'opaque ACP permission requests must not open a desktop prompt');
   const oldRunId = stoppedRun;
   const plan = await handlers.get('agent:resume-plan')(event, root, oldRunId);
   assert.equal(plan.requiresReview, true);
   console.log('BACKEND WORKFLOW STAGE: resume review');
+  const recovery = {projectRoot:root, prompt:'resume-reviewed-write', resumeRunId:oldRunId};
+  const blocked = await agentIpc.runWorkflowChat(event, {...recovery,requestId:'unreviewed'});
+  assert.equal(blocked.needsReview,true);
+  assert.equal(fs.readFileSync(path.join(root,'math.cjs'),'utf8'),'module.exports=(a,b)=>a-b;\n');
   approve = true;
-  const resumed = await agentIpc.runWorkflowChat(event, { projectRoot: root, prompt: 'resume-edit', requestId: 'workflow-resume', resumeRunId: oldRunId, resumeForce: true });
+  const resumed = await agentIpc.runWorkflowChat(event, { ...recovery, requestId: 'workflow-resume', resumeForce: true });
   console.log('BACKEND WORKFLOW STAGE: resumed run returned');
-  assert.equal(resumed.ok, true); assert.equal(resumed.codeVerification.verified, true);
-  assert(resumed.changes.files.some(f => f.path === 'math.cjs'));
+  assert.equal(resumed.ok, true, resumed.error);
+  assert.deepEqual(confirmations.map(c=>[c.requestId,c.level]),[['workflow-resume','WRITE']]);
+  assert.ok(resumed.codeVerification, 'the reviewed edit must trigger independent verification');
+  assert.equal(resumed.codeVerification.verified, true);
+  assert(resumed.changes.files.some(f => f.path === 'math.cjs' && f.before !== f.after));
+  assert.equal(fs.existsSync(path.join(root,'denied.txt')),false);
+  const trace=fs.readFileSync(path.join(root,'.codenode','fixture-rpc.jsonl'),'utf8');
+  assert.doesNotMatch(trace,/CODENODE_MCP_TOKEN/);
+  assert.ok(trace.trim().split('\n').map(line=>JSON.parse(line)).some(m=>m.method==='session/load' && m.params.sessionId==='acp-workflow'));
   execFileSync(process.execPath, ['math.test.cjs'], { cwd: root, windowsHide: true });
   assert(events.some(e => e.kind === 'backend_approval' && e.phase === 'denied'));
   assert(events.some(e => e.kind === 'code_verification' && e.codeVerification.verified));
@@ -100,5 +115,5 @@ async function main() {
 }
 main().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => {
   backendFactory.createBackend = originalFactory;
-  if (path.dirname(root) === fs.realpathSync(os.tmpdir()) && path.basename(root).startsWith('codenode-backend-workflow-')) fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  if (path.dirname(tmp) === fs.realpathSync(os.tmpdir()) && path.basename(tmp).startsWith('codenode-backend-workflow-')) fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });

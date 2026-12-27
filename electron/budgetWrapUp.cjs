@@ -1,6 +1,65 @@
 'use strict';
 const { estimateInputTokens } = require('./requestBudget.cjs');
 
+// 触及硬上限和提前收尾共用这份摘要。只汇总实际发生的调用、失败与涉及文件，
+// 不再请求模型，也不自动续跑。
+function buildLimitWrapUp(options = {}) {
+  const toolCalls = Array.isArray(options.toolCalls) ? options.toolCalls : [];
+  const stopReason = options.stopReason || 'iteration_limit';
+  /** @type {Map<string, {ok: number, failed: number}>} */
+  const byName = new Map();
+  /** @type {Set<string>} */
+  const touched = new Set();
+  /** @type {Array<{tool: string, code: string, message: string}>} */
+  const failed = [];
+  for (const call of toolCalls) {
+    const name = String(call.name || 'unknown');
+    const stats = byName.get(name) || { ok: 0, failed: 0 };
+    if (call.ok === false) stats.failed += 1;
+    else stats.ok += 1;
+    byName.set(name, stats);
+    const data = call.data || {};
+    if (call.ok !== false) {
+      if (typeof data.path === 'string' && data.path) touched.add(data.path);
+      if (typeof data.file === 'string' && data.file) touched.add(data.file);
+      if (Array.isArray(data.changedFiles)) for (const file of data.changedFiles) if (typeof file === 'string' && file) touched.add(file);
+    }
+    if (call.ok === false) {
+      failed.push({
+        tool: name,
+        code: (call.failure && call.failure.code) || data.code || 'UNKNOWN',
+        message: String((call.failure && call.failure.message) || call.result || '').slice(0, 200),
+      });
+    }
+  }
+  const executed = [...byName.entries()].map(([name, stats]) => ({ name, ...stats }));
+  const doneText = executed.length
+    ? executed.map((item) => item.name + '×' + item.ok + (item.failed ? '（失败 ' + item.failed + '）' : '')).join('、')
+    : '（本轮没有成功完成的工具调用）';
+  const lines = [];
+  lines.push(['token_limit', 'cost_limit', 'retry_limit'].includes(stopReason) ? '【运行预算不足，任务未完成】' : stopReason === 'tool_limit' ? '【已达工具调用上限，任务未完成】' : '【已达模型迭代上限，任务未完成】');
+  lines.push('- 已实际执行：' + doneText);
+  if (failed.length) {
+    lines.push('- 失败的调用：' + failed.map((item) => item.tool + '（' + item.code + '）').join('、'));
+  }
+  if (touched.size) {
+    lines.push('- 涉及的文件（来自工具返回）：' + [...touched].slice(0, 10).join('、') + (touched.size > 10 ? ' 等 ' + touched.size + ' 个' : ''));
+  }
+  lines.push('- 接下来的选择：① 在界面上点「续跑」——会从断点检查点继续，已提交的写操作不会被重放；② 直接把下一步要做什么告诉我，我接着做。');
+  return {
+    text: lines.join('\n'),
+    data: {
+      stopReason,
+      executed,
+      failed,
+      touchedFiles: [...touched],
+      loopIterations: Number(options.loopIterations) || 0,
+      modelTurns: Number(options.modelTurns) || 0,
+      resumable: true,
+    },
+  };
+}
+
 function buildHandoffMessages(messages, toolCalls, verification) {
   const requests = messages.filter(m => m.role === 'user' && typeof m.content === 'string' && !m.content.startsWith('【系统提示】'));
   const evidence = toolCalls.slice(-12).map(call => ({ tool: call.name, ok: call.ok, path: call.data?.path,
@@ -36,7 +95,7 @@ function proposals(text) {
 
 // One optional, tool-free request; deterministic evidence remains the delivered source of facts.
 async function finishBudgetWork(options) {
-  const { cfg, messages, toolCalls, verification, signal, chat, makeWrapUp, emitTrace, onDelta, finalizeState } = options;
+  const { cfg, messages, toolCalls, verification, signal, chat, makeWrapUp = buildLimitWrapUp, emitTrace, onDelta, finalizeState } = options;
   const stopReason = options.stopReason || 'token_limit';
   const plan = options.forced ? null : planWrapUp(cfg, messages, options.tools, toolCalls, verification);
   if (!plan && !options.forced) return null;
@@ -81,4 +140,4 @@ async function finishBudgetWork(options) {
     handoffUsage: response?.usage || null, handoffResponse: response, iterations: options.modelTurns + (response ? 1 : 0) };
 }
 
-module.exports = { planWrapUp, finishBudgetWork };
+module.exports = { buildLimitWrapUp, planWrapUp, finishBudgetWork };

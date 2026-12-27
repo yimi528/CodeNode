@@ -13,13 +13,13 @@
  * 可选依赖请走惰性加载（模块名放常量/参数，如 milvus.cjs 的 `loadSdk()`），字面量 require 的
  * 只能是已声明的依赖。
  *
- * 扫描前先剥掉注释（保留换行以便报行号），所以文档里的示例不会误报；字符串里出现 `//` 的行
- * 会被当作行注释提前截断（本仓库的 require 都在行首，实测不受影响）——偏保守而非偏严。
+ * 用项目现有的 TypeScript 解析器识别调用。注释和字符串里的样例代码不是本文件的依赖。
  */
 
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
+const ts = require('@typescript/typescript6');
 const { builtinModules } = require('module');
 
 const ROOT = path.join(__dirname, "../..");
@@ -31,41 +31,39 @@ const declared = new Set([
 ]);
 const builtins = new Set(builtinModules.concat(builtinModules.map((m) => 'node:' + m)));
 
-/** 把注释内容替换成空格（保留 \n），行号不变。 */
-function stripComments(text) {
-  let out = '';
-  let state = 'code';
-  for (let i = 0; i < text.length; i += 1) {
-    const two = text.slice(i, i + 2);
-    if (state === 'code') {
-      if (two === '//') {
-        state = 'line';
-        out += '  ';
-        i += 1;
-      } else if (two === '/*') {
-        state = 'block';
-        out += '  ';
-        i += 1;
-      } else {
-        out += text[i];
+/** 只收集直接字面量调用，保留调用所在行。模板的插值表达式仍需递归检查。 */
+function literalRequires(file, text) {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
+  const found = [];
+  function visit(node) {
+    if (ts.isCallExpression(node)) {
+      const callee = node.expression;
+      const direct = ts.isIdentifier(callee) && callee.text === 'require';
+      const member = ts.isPropertyAccessExpression(callee) && callee.name.text === 'require';
+      const spec = node.arguments[0];
+      if ((direct || member) && spec && (ts.isStringLiteral(spec) || ts.isNoSubstitutionTemplateLiteral(spec))) {
+        const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
+        found.push({ spec: spec.text, line: line + 1 });
       }
-    } else if (state === 'line') {
-      if (text[i] === '\n') {
-        state = 'code';
-        out += '\n';
-      } else {
-        out += ' ';
-      }
-    } else if (two === '*/') {
-      state = 'code';
-      out += '  ';
-      i += 1;
-    } else {
-      out += text[i] === '\n' ? '\n' : ' ';
     }
+    ts.forEachChild(node, visit);
   }
-  return out;
+  visit(source);
+  return found;
 }
+
+assert.deepEqual(literalRequires('example.cjs', [
+  `const fixture = "const app = require('express')"; // require('comment')`,
+  "/* require('also-comment') */ const url = 'http://example.test'; require('real');",
+  "require(\n  /* comment */ '@scope/name/subpath'\n);",
+  "const text = `require('fixture') ${require('inside-interpolation')}`;",
+  "module.require(`member`); require(dynamicName);",
+].join('\n')), [
+  { spec: 'real', line: 2 },
+  { spec: '@scope/name/subpath', line: 3 },
+  { spec: 'inside-interpolation', line: 6 },
+  { spec: 'member', line: 7 },
+]);
 
 /** 收集待检查文件：electron/ 与 scripts/ 下的 .cjs（与 check:js 覆盖范围一致）。 */
 function collect(dir, out = []) {
@@ -83,32 +81,18 @@ function collect(dir, out = []) {
 
 const files = collect(path.join(ROOT, 'electron')).concat(collect(path.join(ROOT, 'scripts')));
 
-/** 只匹配字面量形式的 require('x') / require("x")；模板串与变量形式不在此用例的判定范围。 */
-const REQUIRE_LITERAL = /require\(\s*(['"])([^'"]+)\1\s*\)/g;
-
 const violations = [];
 let bareRequires = 0;
 let totalRequires = 0;
 for (const file of files) {
-  const text = stripComments(fs.readFileSync(file, 'utf8'));
-  text.split('\n').forEach((line, i) => {
-    REQUIRE_LITERAL.lastIndex = 0;
-    let m;
-    while ((m = REQUIRE_LITERAL.exec(line)) !== null) {
-      totalRequires += 1;
-      const spec = m[2];
-      if (spec.startsWith('.') || spec.startsWith('/') || path.isAbsolute(spec)) continue; // 相对/绝对路径
-      if (spec.startsWith('node:')) continue; // node: 命名空间只指向 Node 内建模块，不需要 package.json 依赖
-      if (builtins.has(spec)) continue; // Node 内置
-      bareRequires += 1;
-      const top = spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0];
-      if (!declared.has(top)) {
-        violations.push(
-          path.relative(ROOT, file).replace(/\\/g, '/') + ':' + (i + 1) + ' → ' + spec
-        );
-      }
-    }
-  });
+  for (const {spec, line} of literalRequires(file, fs.readFileSync(file, 'utf8'))) {
+    totalRequires += 1;
+    if (spec.startsWith('.') || path.isAbsolute(spec)) continue;
+    if (spec.startsWith('node:') || builtins.has(spec)) continue;
+    bareRequires += 1;
+    const top = spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0];
+    if (!declared.has(top)) violations.push(path.relative(ROOT, file).replace(/\\/g, '/') + ':' + line + ' → ' + spec);
+  }
 }
 
 // 扫描范围自检：文件数/命中数过小说明扫描逻辑失效（不是「没问题」）。

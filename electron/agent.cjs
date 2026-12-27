@@ -35,6 +35,7 @@ const costAttribution = require('./costAttribution.cjs');
 const costLedgerLib = require('./costLedger.cjs');
 // 上下文预算：每次请求前把最旧的超大工具结果裁成占位符（见 electron/contextBudget.cjs 顶部注释）
 const contextBudget = require('./contextBudget.cjs');
+const { buildLimitWrapUp, finishBudgetWork } = require('./budgetWrapUp.cjs');
 const { STATES, TERMINAL_STATES, describeOutcome, createStateMachine } = require('./agentState.cjs');
 // 工具的只读/缓存/变更语义只有一份来源（electron/tools/descriptor.cjs），不再各文件各留一份名单
 const TOOL_SEMANTICS = require('./tools/descriptor.cjs');
@@ -1162,74 +1163,6 @@ function mergeUsage(previous, next) {
 }
 
 /**
- * 上限收尾（第 2 项缺陷的最小修复）。
- *
- * 缺陷：`agent.max_tool_iterations` / `agent.max_tool_calls` 触顶时只返回一句
- * 「已达到模型迭代上限，任务未完成。」——**已完成的部分、失败原因、涉及的文件、能不能续跑**
- * 全都没有；用户拿到的是一个看起来像报错的黑箱（而续跑入口又只列 interrupted 的 Run，
- * 上限中止的 Run 因为 status='error' 被过滤掉了，等于连续跑按钮都看不到）。
- *
- * 本函数只做「如实陈述」：把这一轮真实发生过的工具调用按工具名归类，列出失败与涉及文件，
- * 并说明续跑方式。**不做任何自动续跑**（是否继续由用户决定，且已提交的写操作由幂等账本保证不被重放）。
- */
-function buildLimitWrapUp(options = {}) {
-  const toolCalls = Array.isArray(options.toolCalls) ? options.toolCalls : [];
-  const stopReason = options.stopReason || 'iteration_limit';
-  /** @type {Map<string, {ok: number, failed: number}>} */
-  const byName = new Map();
-  /** @type {Set<string>} */
-  const touched = new Set();
-  /** @type {Array<{tool: string, code: string, message: string}>} */
-  const failed = [];
-  for (const call of toolCalls) {
-    const name = String(call.name || 'unknown');
-    const stats = byName.get(name) || { ok: 0, failed: 0 };
-    if (call.ok === false) stats.failed += 1;
-    else stats.ok += 1;
-    byName.set(name, stats);
-    const data = call.data || {};
-    if (call.ok !== false) {
-      if (typeof data.path === 'string' && data.path) touched.add(data.path);
-      if (typeof data.file === 'string' && data.file) touched.add(data.file);
-      if (Array.isArray(data.changedFiles)) for (const file of data.changedFiles) if (typeof file === 'string' && file) touched.add(file);
-    }
-    if (call.ok === false) {
-      failed.push({
-        tool: name,
-        code: (call.failure && call.failure.code) || data.code || 'UNKNOWN',
-        message: String((call.failure && call.failure.message) || call.result || '').slice(0, 200),
-      });
-    }
-  }
-  const executed = [...byName.entries()].map(([name, stats]) => ({ name, ...stats }));
-  const doneText = executed.length
-    ? executed.map((item) => item.name + '×' + item.ok + (item.failed ? '（失败 ' + item.failed + '）' : '')).join('、')
-    : '（本轮没有成功完成的工具调用）';
-  const lines = [];
-  lines.push(['token_limit', 'cost_limit', 'retry_limit'].includes(stopReason) ? '【运行预算不足，任务未完成】' : stopReason === 'tool_limit' ? '【已达工具调用上限，任务未完成】' : '【已达模型迭代上限，任务未完成】');
-  lines.push('- 已实际执行：' + doneText);
-  if (failed.length) {
-    lines.push('- 失败的调用：' + failed.map((item) => item.tool + '（' + item.code + '）').join('、'));
-  }
-  if (touched.size) {
-    lines.push('- 涉及的文件（来自工具返回）：' + [...touched].slice(0, 10).join('、') + (touched.size > 10 ? ' 等 ' + touched.size + ' 个' : ''));
-  }
-  lines.push('- 接下来的选择：① 在界面上点「续跑」——会从断点检查点继续，已提交的写操作不会被重放；② 直接把下一步要做什么告诉我，我接着做。');
-  return {
-    text: lines.join('\n'),
-    data: {
-      stopReason,
-      executed,
-      failed,
-      touchedFiles: [...touched],
-      loopIterations: Number(options.loopIterations) || 0,
-      modelTurns: Number(options.modelTurns) || 0,
-      resumable: true,
-    },
-  };
-}
-
-/**
  * 带工具循环的 Agent 对话（ReAct）。
  * @param {object} opts
  *   cfg          loadConfig 返回值
@@ -1971,8 +1904,8 @@ async function runAgentChatInternal({ cfg, messages, onDelta, onActivity, tools,
       noProgressGuard.update(messages, allToolCalls, steerCount + '|' + lastPlanStamp);
       require('./workingState.cjs').update({ enabled: limits.workingState === true, root: traceProjectRoot(), runId: cfg.costRunId, messages, records: allToolCalls, plan: planForNote, verification: codeVerifier?.freshness(), emitTrace });
       require('./toolResultReferences.cjs').repair(messages);
-      const handoff = await require('./budgetWrapUp.cjs').finishBudgetWork({ cfg: { ...cfg, maxTokens: turnMaxTokens || cfg.maxTokens }, messages, tools: payload.tools, toolCalls: allToolCalls,
-        verification: codeVerifier?.freshness(), signal, chat: chatCompletion, makeWrapUp: buildLimitWrapUp, emitTrace, onDelta,
+      const handoff = await finishBudgetWork({ cfg: { ...cfg, maxTokens: turnMaxTokens || cfg.maxTokens }, messages, tools: payload.tools, toolCalls: allToolCalls,
+        verification: codeVerifier?.freshness(), signal, chat: chatCompletion, emitTrace, onDelta,
         finalizeState, modelTurns, checkpoint: tools?.context?.checkpointMessages?.bind(tools.context) });
       if (handoff) {
         const { handoffUsage, handoffResponse, ...result } = handoff;
@@ -3129,8 +3062,8 @@ async function runAgentChatInternal({ cfg, messages, onDelta, onActivity, tools,
       BUDGET_EXCEEDED: 'token_limit',
     })[e && e.code] || null;
     if (budgetStopReason && cfg.limits?.budgetWrapUp === true) {
-      const handoff = await require('./budgetWrapUp.cjs').finishBudgetWork({ cfg, messages, toolCalls: allToolCalls, forced: true,
-        stopReason: budgetStopReason, verification: codeVerifier?.freshness(), signal, makeWrapUp: buildLimitWrapUp, emitTrace, onDelta,
+      const handoff = await finishBudgetWork({ cfg, messages, toolCalls: allToolCalls, forced: true,
+        stopReason: budgetStopReason, verification: codeVerifier?.freshness(), signal, emitTrace, onDelta,
         finalizeState, modelTurns, checkpoint: tools?.context?.checkpointMessages?.bind(tools.context) }).catch(error => {
           if (!signal?.aborted) throw error;
           const outcome = finalizeState({ aborted: true }, 'aborted'); onDelta?.({ kind: 'stopped' });

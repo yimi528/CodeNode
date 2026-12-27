@@ -221,7 +221,8 @@ function statesOf(root, runId) {
       JSON.stringify({ ok: out.ok, reply: out.reply, state: out.state, outcome: out.outcome }));
     check('B1.2 run_state 事件序列 = RUNNING → WAITING_TOOL → RUNNING → COMPLETED',
       JSON.stringify(states) === JSON.stringify(['RUNNING', 'WAITING_TOOL', 'RUNNING', 'COMPLETED']), JSON.stringify(states));
-    const summary = runStore.summarizeRun(runStore.readRun(root, runId));
+    const events = runStore.readRun(root, runId);
+    const summary = runStore.summarizeRun(events);
     check('B1.3 summarizeRun 暴露 state=COMPLETED 且 status 仍为 completed', summary.state === 'COMPLETED' && summary.status === 'completed',
       JSON.stringify({ state: summary.state, status: summary.status }));
     check('B1.3a 持久化状态历史序号连续且迁移合法', summary.stateHistoryValid === true && summary.stateHistoryIssues.length === 0,
@@ -229,6 +230,16 @@ function statesOf(root, runId) {
     const listed = await h.handlers.get('agent:runs')({ sender: h.sender }, root);
     check('B1.4 agent:runs 列出的 Run 带 state 字段', listed.length >= 1 && listed[0].state === 'COMPLETED', JSON.stringify(listed.map((r) => r.state)));
     check('B1.5 工具调用有 state 事件包裹（WAITING_TOOL 出现在 tool_result 之前）', deltasIndex(h.deltas) > -1, JSON.stringify(h.deltas.filter((d) => d.kind === 'state').map((d) => d.state)));
+    const journal = events.filter(e => e.type === 'run_state' || e.type === 'tool_result');
+    const displayed = h.deltas.filter(d => d.kind === 'state' || d.kind === 'tool_result');
+    assert.deepStrictEqual(journal.map(e => [e.type, e.activitySeq]),
+      displayed.map(d => [d.kind === 'state' ? 'run_state' : d.kind, d.activitySeq]));
+    assert.ok(journal.every((e, i) => e.activitySeq > (journal[i - 1]?.activitySeq || 0)));
+    const results = journal.filter(e => e.type === 'tool_result');
+    assert.strictEqual(results.length, 1);
+    assert.strictEqual(results[0].tools[0].callId, 'native-1');
+    assert.strictEqual(results[0].tools[0].path, 'a.txt');
+    assert.doesNotMatch(JSON.stringify(results), /CONTENT-A/, '工具结果事件不应持久化原始文件内容');
     /**
      * 意图识别（`electron/intent.cjs`）：分类请求也走同一条 IPC 链路，但**不占主循环脚本**。
      * 判据分开两条：请求真的发出去了（intentCalls=1）、主循环的脚本序号没错位（calls 仍是 2）。

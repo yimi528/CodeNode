@@ -17,6 +17,9 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { EventEmitter } = require('node:events');
+const { mock } = require('node:test');
+const { installScriptedModel } = require('../lib/scripted-model.cjs');
 
 const rules = require("../../electron/approvalRules.cjs");
 const { ApprovalService } = require("../../electron/tools/approval.cjs");
@@ -35,6 +38,64 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'codenode-approval-rules-'));
 fs.mkdirSync(path.join(root, '.codenode'), { recursive: true });
 const policy = sandbox.resolvePolicy({ mode: 'off', network: 'inherit' }, { projectRoot: root, userDataDir: os.tmpdir() });
 sandbox.setDefaultPolicy(policy);
+
+// 走真实的 agent:chat → makeBridge → 审批账本。只替换 Electron 宿主、模型和用户应答。
+async function checkProjectBridge() {
+  const projectRoot = path.join(fs.realpathSync(root), 'bridge-project');
+  const profile = path.join(root, 'bridge-profile');
+  fs.mkdirSync(path.join(projectRoot, '.codenode'), { recursive: true });
+  fs.writeFileSync(path.join(projectRoot, '.codenode', 'agent.properties'), [
+    'api_base=http://scripted.local/v1', 'api_key=scripted-key', 'model=scripted-model',
+    'tools.allowed=save_project', 'tools.confirm_writes=true', 'rag.enabled=false',
+    'soul.evolution.enabled=false', 'agent.compression.enabled=false', 'agent.request_max_attempts=1',
+  ].join('\n') + '\n');
+  const handlers = new Map();
+  const ipcMain = /** @type {any} */ (new EventEmitter());
+  ipcMain.handle = (channel, fn) => handlers.set(channel, fn);
+  const prompts = [];
+  const sender = { id: 7, isDestroyed: () => false, send(channel, data) {
+    if (channel !== 'tools:request' || data.type !== 'confirm') return;
+    prompts.push([data.requestId, data.level, data.rememberActions]);
+    const ok = data.requestId === 'save-rule' && data.level === 'WRITE';
+    ipcMain.emit('tools:response', { sender }, { id: data.id, result: { ok, always: 'project' } });
+  } };
+  const electronPath = require.resolve('electron');
+  const previous = require.cache[electronPath];
+  // 本脚本单独运行，只关闭自动应答，确保走真实确认通道。
+  delete process.env.CODENODE_TEST;
+  /** @type {any} */ (require.cache)[electronPath] = { loaded: true, exports: { ipcMain, app: { getPath: () => profile } } };
+  // save_project 经过动作级审批，普通文件写入的单次确认不提供记忆选项。
+  const runs = ['save-rule', 'reuse-rule'];
+  const model = installScriptedModel(runs.flatMap(() => [
+    { toolCalls: [{ name: 'workbench_edit', args: { kind: 'save_project' } }] },
+    { content: '完成。' },
+  ]), { loopLast: false });
+  let registration;
+  try {
+    const bridge = mock.method(require('../../electron/tools/bridge.cjs'), 'makeBridge');
+    registration = require('../../electron/ipc/agent.cjs').register({ ipcMain, userDataDir: () => profile });
+    for (const requestId of runs) {
+      const projectFile = path.join(projectRoot, requestId + '.cnode');
+      const result = await handlers.get('agent:chat')({ sender }, { projectRoot, projectFile, requestId, prompt: '保存当前画布工程' });
+      assert.equal(result.ok, true, result.error);
+      assert.deepEqual(prompts, [['save-rule', 'WRITE', ['workbench_edit.save_project']]]);
+      assert.ok(require('../../electron/cnode.cjs').decodeCnode(fs.readFileSync(projectFile)).ok);
+    }
+    assert.deepEqual(bridge.mock.calls.map(({ arguments: [, , options] }) => [options.projectRoot, options.requestId]),
+      [[projectRoot, 'save-rule'], [projectRoot, 'reuse-rule']]);
+    const saved = rules.readRules(projectRoot).rules;
+    assert.equal(saved.length, 1);
+    assert.ok(rules.matchRule(saved, { tool: 'save_project', capability: 'project.save', level: 'WRITE' }));
+    assert.equal(rules.readRules(profile).rules.length, 0);
+    console.log('PASS  [E] IPC 传递项目与请求标识，仅首次写入需要确认，后续请求复用项目规则');
+  } finally {
+    registration?.close();
+    model.restore();
+    mock.restoreAll();
+    if (previous) require.cache[electronPath] = previous;
+    else delete require.cache[electronPath];
+  }
+}
 
 (async () => {
   // ==================== A. 规则账本 ====================
@@ -188,17 +249,15 @@ sandbox.setDefaultPolicy(policy);
     check('[E] 只对工具名形态的审批记忆（命令类不记忆）', /isRememberableTool\(tool\)/.test(src));
     const ui = fs.readFileSync(path.join(__dirname, "../../src/components/ToolDialog.tsx"), 'utf8');
     check('[E] 界面有「本项目始终允许」按钮并回 always=project', /本项目始终允许/.test(ui) && /always: 'project'/.test(ui));
-    const ipc = fs.readFileSync(path.join(__dirname, "../../electron/ipc/agent.cjs"), 'utf8');
-    check('[E] ipc 把 projectRoot 传给桥（否则规则无处落盘）', /makeBridge\(sender, controller\.signal, \{ projectRoot \}\)/.test(ipc));
+    await checkProjectBridge();
   }
 
-  try {
-    fs.rmSync(root, { recursive: true, force: true });
-  } catch {}
   console.log('\n' + (failures === 0 ? 'APPROVAL RULES TEST: PASS' : 'APPROVAL RULES TEST: FAIL (' + failures + ')'));
   process.exitCode = failures === 0 ? 0 : 1;
 })().catch((error) => {
   console.error('APPROVAL RULES TEST: FAIL');
   console.error(error && error.stack ? error.stack : error);
   process.exitCode = 1;
+}).finally(() => {
+  fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
 });
