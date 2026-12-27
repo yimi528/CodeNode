@@ -5,6 +5,7 @@ import { useSessionStore } from '../store/sessionStore';
 import { useCheckpointStore, type Checkpoint } from '../store/checkpointStore';
 import { useProjectSaveStore } from '../store/projectSaveStore';
 import { isSending } from '../store/chatStore';
+import { restoredThreads, type ThreadSnapshot } from './conversationThreads';
 import { forgetRecentProject, loadRecentProjects, readProjectNavigation, rememberRecentProject, sameRecentProject } from './recentProjects';
 import type { Graph, SessionCanvas, SessionDoc, SessionMsg } from '../types';
 
@@ -90,10 +91,7 @@ function applyLoaded(
   _root: string,
   data?: {
     graph?: { nodes?: unknown[]; edges?: unknown[] };
-    canvases?: {
-      threads?: import('./conversationThreads').ConversationThread[];
-      pendingThread?: import('./conversationThreads').ConversationThread;
-      threadId?: string;
+    canvases?: ThreadSnapshot & {
       sessions?: unknown[];
       legacySessions?: unknown[];
       messages?: unknown[];
@@ -164,12 +162,8 @@ function applyLoaded(
     const canvas = useSessionStore.getState().current()!;
     ss.restoreSessions([{ ...canvas, doc, nodeCount: doc.root.nodes.length }], messages, canvas.id, memoryConversationId, memoryTaskEpoch);
   }
-  const saved = data?.canvases;
-  if (Array.isArray(saved?.threads) && saved.threads.length) {
-    const threads = saved.threads.filter(t => t && typeof t.id === 'string' && typeof t.title === 'string');
-    const pendingThread = saved.pendingThread && typeof saved.pendingThread.id === 'string' && !threads.some(t => t.id === saved.pendingThread!.id) ? saved.pendingThread : null;
-    if (threads.length) useSessionStore.setState({ threads, pendingThread, threadId: pendingThread && saved.threadId === pendingThread.id ? pendingThread.id : threads.find(t => t.id === saved.threadId)?.id || threads[0].id });
-  }
+  const restored = restoredThreads(data?.canvases);
+  if (restored) useSessionStore.setState(restored);
 }
 
 let switchingProject = false;

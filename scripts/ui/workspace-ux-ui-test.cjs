@@ -34,7 +34,8 @@ app.whenReady().then(async()=>{
   await key('Delete');assert.equal(await js('window.__codenodeStore.getState().nodes.length'),0,'Del on empty inner canvas deletes the selected outer node');
   await js('document.querySelector(".react-flow__pane").focus()');await key('Z',['control']);await wait(()=>js('window.__codenodeStore.getState().nodes.length===1'),'undo empty-canvas deletion');
   for(const deletionKey of ['Delete','Backspace','X']){
-    await click(node+' .wf-vector-label');assert.equal(await js('!!document.activeElement.closest(".vs-scope")'),false,'title takes node-level focus');
+    await click(node+' .wf-vector-label');
+    assert.equal(await js('document.activeElement.matches(".react-flow__node.selected")'),true,'title takes node-level focus');
     await key(deletionKey);assert.equal(await js('window.__codenodeStore.getState().nodes.length'),0,deletionKey+' deletes node from title');
     await key('Z',['control']);await wait(()=>js('window.__codenodeStore.getState().nodes.length===1'),'undo node deletion');
   }

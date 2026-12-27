@@ -125,8 +125,10 @@ async function exercise(root, window) {
   await waitFor(() => select('[data-id="legacy-plan"] .wf-agent-plan'), 'previously imported nodes did not pick up plan status');
   check(preview().length === 1, 'previously imported step was duplicated');
   const styledTask = select('[data-id="legacy-plan"] .wf-node');
-  check(styledTask.querySelector('.wf-node-kind').textContent === '◆' &&
-    window.getComputedStyle(styledTask).borderLeftColor === 'rgb(59, 130, 246)', 'task node did not pick up the reference shape and accent');
+  // The marker carries the type accent. The card border now reflects run state and selection.
+  const marker = styledTask.querySelector('.wf-node-kind');
+  check(marker.textContent === '◆' && window.getComputedStyle(marker).color === 'rgb(59, 130, 246)',
+    'task node did not pick up the reference shape and accent');
   check(styledTask.querySelector('.wf-node-prompt')?.textContent === verify.step, 'task prompt preview did not match the saved instruction');
   emitPlan([{ ...verify, status: 'completed' }]);
   await waitFor(() => statuses().join() === 'completed', 'completed status not displayed');

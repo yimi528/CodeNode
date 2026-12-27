@@ -9,6 +9,20 @@ export const cardFields = {
 };
 export type Handoff = Record<keyof typeof cardFields, string>;
 export type ConversationThread = { id: string; title: string; card?: Handoff; draft?: string; historySources?: string[]; archiveKey?: string };
+export type ThreadSnapshot = { threads?: ConversationThread[]; threadId?: string; pendingThread?: ConversationThread };
+
+/** 工程和方案均可能来自尚未区分聊天线程的旧版，缺少数据时保留新建的主聊天。 */
+export function restoredThreads(saved?: ThreadSnapshot) {
+  if (!Array.isArray(saved?.threads)) return null;
+  const threads = saved.threads.filter(t => t && typeof t.id === 'string' && typeof t.title === 'string');
+  if (!threads.length) return null;
+  const pending = saved.pendingThread;
+  const pendingThread = pending && typeof pending.id === 'string' && !threads.some(t => t.id === pending.id) ? pending : null;
+  const threadId = pendingThread && saved.threadId === pendingThread.id
+    ? pendingThread.id : threads.find(t => t.id === saved.threadId)?.id || threads[0].id;
+  return { threads, pendingThread, threadId };
+}
+
 export const blankCard = (): Handoff => ({ rules: '', changes: '', verified: '', next: '' });
 export const firstThread = (): ConversationThread => ({ id: mainThread, title: '新聊天' });
 

@@ -27,18 +27,29 @@ app.whenReady().then(async () => {
     await win.loadFile(path.join(moduleRoot, 'dist/index.html'));
     const setup = await win.webContents.executeJavaScript(`(async()=>{
       window.costWait=async(fn)=>{const until=Date.now()+8000;while(Date.now()<until){const v=fn();if(v)return v;await new Promise(r=>setTimeout(r,30));}throw Error('UI wait timed out');};
-      await costWait(()=>window.__codenodeProject);
+      await costWait(()=>window.__codenodeProject && window.__codenodeUi?.getState().booted);
       await window.__codenodeProject.getState().loadRoot(${JSON.stringify(root)});
       if(!window.__codenodeSession.getState().current())window.__codenodeSession.getState().newCanvas();
-      const input=await costWait(()=>document.querySelector('.pp-composer textarea'));
+      // Changing the canvas remounts the keyed composer. Type into the new session's input.
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const input=await costWait(()=>document.querySelector('.pp-composer .pp-input:not(:disabled)'));
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,'cost-draft');input.dispatchEvent(new Event('input',{bubbles:true}));
+      await costWait(()=>document.querySelector('.pp-composer .pp-input')?.value==='cost-draft');
       window.__codenodeUi.getState().openSettings('costs');
+      window.openCostSection=async title=>{
+        const summary=await costWait(()=>[...document.querySelectorAll('.cost-settings summary')].find(el=>el.firstChild?.textContent===title && el.checkVisibility()));
+        if(!summary.parentElement.open)summary.click();
+      };
+      await costWait(()=>document.querySelector('.cost-settings'));
+      if(document.querySelector('.cost-settings input,.cost-settings select'))throw Error('Advanced configuration should start collapsed');
+      await openCostSection('高级设置');
+      await openCostSection('按角色配置');
       const select=await costWait(()=>document.querySelector('.cost-settings select'));
       await costWait(()=>!select.disabled);
-      select.closest('details').querySelector('summary').click();
+      if(!select.checkVisibility())throw Error('Role selector is not visible');
       select.value='cheap-ui';select.dispatchEvent(new Event('change',{bubbles:true}));
       await new Promise(r=>setTimeout(r,40));
-      document.querySelectorAll('.cost-settings > .settings-disclosure > summary')[1].click();
+      await openCostSection('角色预算');
       await costWait(()=>document.querySelector('.role-budget summary'));
       document.querySelector('.role-budget summary').click();
       document.querySelector('.role-budget button').click();
@@ -49,11 +60,15 @@ app.whenReady().then(async () => {
       const config=await window.codenode.agentConfig(${JSON.stringify(root)});
       const metrics=await window.codenode.agentMetrics(${JSON.stringify(root)});
       const activeId=(await window.codenode.modelsList()).activeId;
-      window.__codenodeUi.getState().closeSettings();window.__codenodeUi.getState().openSettings('costs');
+      window.__codenodeUi.getState().closeSettings();
+      await costWait(()=>!document.querySelector('.global-settings'));
+      window.__codenodeUi.getState().openSettings('costs');
+      await openCostSection('高级设置');
       await costWait(()=>document.querySelector('.cost-settings select')?.value==='cheap-ui');
       return {settings:config.costSettings,metrics:metrics.taskCosts,activeId,sessionId:window.__codenodeSession.getState().activeId,
-        draft:input.value,navigation:window.__codenodeUi.getState().navigationOpen,side:window.__codenodeUi.getState().sideTab};
+        draft:document.querySelector('.pp-composer .pp-input').value,navigation:window.__codenodeUi.getState().navigationOpen,side:window.__codenodeUi.getState().sideTab};
     })()`);
+    assert.equal(setup.draft, 'cost-draft');
     assert.equal(setup.settings.roleModels.explorer, 'cheap-ui'); assert.equal(setup.settings.delegationGate, false);
     assert.equal(setup.settings.repeatResultReferences, true);
     assert.deepEqual(setup.settings.roleBudgets.explorer, { maxTurns: 6, tokenBudget: 60000, maxOutputTokens: 8192 });
@@ -64,8 +79,8 @@ app.whenReady().then(async () => {
       const result = await win.webContents.executeJavaScript(`(async()=>{
         const ui=window.__codenodeUi;ui.getState().openSettings('general');await new Promise(r=>setTimeout(r,60));
         document.querySelector('[data-theme-choice="${theme}"]').click();
-        ui.getState().openSettings('costs');await costWait(()=>document.querySelector('.cost-settings select')?.value==='cheap-ui');
-        document.querySelectorAll('.cost-settings > .settings-disclosure > summary')[1].click();await costWait(()=>document.querySelector('.task-cost-list'));
+        ui.getState().openSettings('costs');await openCostSection('高级设置');await costWait(()=>document.querySelector('.cost-settings select')?.value==='cheap-ui');
+        await openCostSection('任务用量');await costWait(()=>document.querySelector('.task-cost-list'));
         return {controls:[...document.querySelectorAll('.cost-settings input,.cost-settings select')].map(el=>({label:el.getAttribute('aria-label'),value:el.value,checked:el.checked,type:el.type})),
           text:document.querySelector('.task-cost-list').textContent,theme:ui.getState().theme,sessionId:window.__codenodeSession.getState().activeId,
           activeId:(await window.codenode.modelsList()).activeId,draft:document.querySelector('.pp-composer textarea').value,navigation:ui.getState().navigationOpen,side:ui.getState().sideTab};

@@ -503,7 +503,8 @@ export default function Canvas() {
             st.setSelectedIds(cur.includes(node.id) ? cur.filter((id) => id !== node.id) : [...cur, node.id]);
           } else {
             useGraphStore.getState().setSelectedIds([node.id]);
-            if (!target.closest?.('input,textarea,select,button,a[href],.react-flow__handle,[contenteditable="true"]')) {
+            // 草图标题负责选择和拖动。抢焦点到下方输入框会让 Delete 变成编辑文字。
+            if (!target.closest?.('.wf-vector-title,input,textarea,select,button,a[href],.react-flow__handle,[contenteditable="true"]')) {
               requestAnimationFrame(() => {
                 if (useGraphStore.getState().selectedId === node.id)
                   canvasRef.current?.querySelector<HTMLTextAreaElement>('.node-editor textarea')?.focus({ preventScroll: true });

@@ -410,7 +410,8 @@ async function waitForZoomSettled(cdp, timeoutMs = 4000) {
 
 /**
  * 读取某个画布节点相对可视区的落点：
- * dx/dy = 节点中心 - 画布中心（屏幕像素）、inside = 整块是否落在可视区内、
+ * 默认在画布中心。选中节点后若底部空间不足，只向上让出编辑器的高度和上下间距。
+ * dx/dy 是相对该落点的偏移（屏幕像素），inside 同时校验节点和编辑器，
  * zoom = 工作台画布当前倍率、selected = 是否被选中。
  * 判据只依赖 DOM 矩形与 viewport transform，与实现细节无关。
  */
@@ -420,11 +421,16 @@ async function readNodePlacement(cdp, id) {
     if (!el) return null;
     const canvas = document.querySelector('.canvas-wrap').getBoundingClientRect();
     const r = el.getBoundingClientRect();
+    const editor = document.querySelector('.node-editor')?.getBoundingClientRect();
+    if (!editor) throw Error('选中草图后缺少节点输入框');
+    const expectedY = Math.min(canvas.top + canvas.height / 2, canvas.bottom - editor.height - 16 - r.height / 2);
     const m = /scale\\(([-0-9.]+)\\)/.exec((document.querySelector('.react-flow__viewport') || {}).style?.transform || '');
     return {
       dx: Math.round(r.left + r.width / 2 - (canvas.left + canvas.width / 2)),
-      dy: Math.round(r.top + r.height / 2 - (canvas.top + canvas.height / 2)),
-      inside: r.left >= canvas.left - 2 && r.right <= canvas.right + 2 && r.top >= canvas.top - 2 && r.bottom <= canvas.bottom + 2,
+      dy: Math.round(r.top + r.height / 2 - expectedY),
+      inside: r.left >= canvas.left - 2 && r.right <= canvas.right + 2 && r.top >= canvas.top - 2 &&
+        editor.top >= r.bottom + 6 && editor.bottom <= canvas.bottom + 2 &&
+        editor.left >= canvas.left - 2 && editor.right <= canvas.right + 2,
       zoom: m ? parseFloat(m[1]) : 1,
       selected: window.__codenodeStore.getState().selectedId === ${JSON.stringify(id)},
     };
@@ -727,9 +733,7 @@ async function main() {
     const expanded = await cdp.eval(`(() => { const data=window.__codenodeStore.getState().nodes.find(n=>n.id===${JSON.stringify(secondId)}).data; const canvas=document.querySelector('.canvas-wrap').getBoundingClientRect(); return {width:data.width,height:data.height,expectedW:Math.max(560,Math.round(canvas.width-80)),expectedH:Math.max(380,Math.round(canvas.height-80))}; })()`);
     ok('放大入口按可用窗口调整节点尺寸', expanded.width===expanded.expectedW && expanded.height===expanded.expectedH, JSON.stringify(expanded));
 
-    /* ========== 15. 样式归属：节点与连线用本地 Blender 那套，不被覆盖 ========== */
-    // 背景：n0_12 的「session surface」主题在后面又写了一遍 .wf-node/.wf-scope/.react-flow__edge-path
-    // 等选择器，同优先级下后写的会赢。这里锁死「节点样式 + 连线样式」必须来自本地那套。
+    /* ========== 15. 工作流卡片与连线使用工作台样式，不被矢量插件覆盖 ========== */
     await cdp.eval(`(() => {
       const st = window.__codenodeStore.getState();
       st.addNode({ id: 'style-task', type: 'task', position: { x: 80, y: 80 }, data: { label: '样式任务', status: 'running', prompt: 'p', subtitle: 'Task', accent: '#3b82f6' } });
@@ -767,20 +771,21 @@ async function main() {
         scopeRadius: sc && sc.borderTopLeftRadius,
       };
     })()`);
-    ok(`节点圆角用本地 7px（实际 ${style.nodeRadius}）`, style.nodeRadius === '7px');
+    ok(`节点圆角为 8px（实际 ${style.nodeRadius}）`, style.nodeRadius === '8px');
     ok('节点背景没有被覆盖成渐变', style.nodeBgImage === 'none');
     ok(`节点内边距用本地 0/10px（实际 ${style.nodePaddingTop} ${style.nodePaddingX}）`, style.nodePaddingTop === '0px' && style.nodePaddingX === '10px/10px');
     ok(`节点 min-width 用本地 160px（实际 ${style.nodeMinWidth}）`, style.nodeMinWidth === '160px');
     // 标题栏应落在节点内（左右对称、不为负即未凸出）；数值随画布缩放变化，故只校验对称与不凸出
     ok(`标题栏不凸出节点（左右 inset ${style.titleInsetL}/${style.titleInsetR}）`, style.titleInsetL > 0.3 && style.titleInsetR > 0.3 && Math.abs(style.titleInsetL - style.titleInsetR) < 0.3);
-    ok(`标题字号用本地 12px（实际 ${style.titleFontSize}）`, style.titleFontSize === '12px');
-    ok(`端口用本地 11px（实际 ${style.handleW}）`, style.handleW === '11px');
-    ok(`连线描边用本地 #778292（实际 ${style.edgeStroke}）`, style.edgeStroke === 'rgb(119, 130, 146)');
+    ok(`标题字号为 13px（实际 ${style.titleFontSize}）`, style.titleFontSize === '13px');
+    ok(`端口宽度为 8px（实际 ${style.handleW}）`, style.handleW === '8px');
+    ok(`连线描边为中性灰 #777777（实际 ${style.edgeStroke}）`, style.edgeStroke === 'rgb(119, 119, 119)');
     ok(`连线用本地 2.2px / round（实际 ${style.edgeStrokeWidth} ${style.edgeLinecap}）`, style.edgeStrokeWidth === '2.2px' && style.edgeLinecap === 'round');
     ok(`范围节点圆角用本地 8px（实际 ${style.scopeRadius}）`, style.scopeRadius === '8px');
 
     /* ========== 16. 画布节点 × 工作台互不干扰 ========== */
-    ok('工作台工具栏仍然完整', await cdp.eval(`document.querySelectorAll('.toolbar-group button').length > 5`));
+    ok('工作台工具栏仍然完整', await cdp.eval(`['撤销','重做','缩小画布','放大画布','显示连线','吸附网格','小地图'].every(label =>
+      document.querySelector('.canvas-actions button[aria-label="' + label + '"]')?.getClientRects().length)`));
     ok('画布节点带标题栏（Blender 风格）', await cdp.eval(`!!document.querySelector(${JSON.stringify(NODE)} + ' .wf-vector-title .wf-node-label')`));
     ok('矢量文档 store 与节点一一对应', await cdp.eval(`window.__codenodeVectorNode(${JSON.stringify(nodeId)}) !== window.__codenodeVector`));
   } catch (e) {

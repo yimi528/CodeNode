@@ -12,9 +12,19 @@ const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));const js=code=>win.
 const until=async(code,label)=>{for(let i=0;i<160;i++){if(await js(code))return;await sleep(60)}throw Error('UI timeout: '+label+' '+await js('document.body.innerText.slice(-1800)'));};
 const click=text=>js(`(()=>{const buttons=[...document.querySelectorAll('.branches-panel button')];const button=buttons.find(b=>b.textContent===${JSON.stringify(text)});if(!button)throw Error('Missing '+${JSON.stringify(text)});button.click()})()`);
 app.whenReady().then(async()=>{try{
- for(let i=0;i<100&&(!win||!await js('!!window.__codenodeProject').catch(()=>false));i++)await sleep(60);
- await js(`window.__codenodeUi.getState().updatePreferences({autoSaveEnabled:false,workbenchView:'conversation',typewriterEnabled:false});window.__codenodeUi.setState({conversationOpen:true});window.__codenodeProject.getState().loadRoot(${JSON.stringify(root)});window.__codenodeSession.getState().initProject();window.__codenodeSession.getState().pushUser('原方案需求');`);
- await until("[...document.querySelectorAll('button')].some(b=>b.textContent==='代码方案')",'entry');await js("[...document.querySelectorAll('button')].find(b=>b.textContent==='代码方案').click()");
+ for(let i=0;i<100&&(!win||!await js('!!window.__codenodeProject && window.__codenodeUi.getState().booted').catch(()=>false));i++)await sleep(60);
+ win.webContents.setBackgroundThrottling(false);
+ await js(`window.__codenodeUi.getState().updatePreferences({autoSaveEnabled:false,workbenchView:'conversation',typewriterEnabled:false});window.__codenodeUi.setState({conversationOpen:true});window.__codenodeProject.getState().loadRoot(${JSON.stringify(root)})`);
+ await js(`(()=>{
+   const s=window.__codenodeSession;
+   s.getState().initProject();
+   s.setState({threads:[...s.getState().threads,{id:'review',title:'方案评审',draft:'保留主工作区草稿'}],threadId:'review'});
+   s.getState().pushUser('原方案需求');
+ })()`);
+ await until("!!document.querySelector('.project-row-menu .branch-panel-trigger')",'project menu');
+ await js("document.querySelector('.project-group-name[aria-current=page] + .project-row-menu summary').click()");
+ await until("document.querySelector('.project-row-menu[open] .branch-panel-trigger')?.getClientRects().length && document.querySelector('.branch-panel-trigger').textContent==='代码方案'",'entry');
+ await js("document.querySelector('.project-row-menu[open] .branch-panel-trigger').click()");
  await until("document.querySelector('.branches-panel')?.innerText.includes('主工作区')",'main context');
  await until("[...document.querySelectorAll('.branches-panel button')].some(b=>b.textContent==='保存当前检查点'&&!b.disabled)",'initial read settled');
  await click('保存当前检查点');await until("[...document.querySelectorAll('.branches-panel button')].some(b=>b.textContent==='创建隔离方案'&&!b.disabled)",'checkpoint');
@@ -23,10 +33,14 @@ app.whenReady().then(async()=>{try{
  fs.mkdirSync(path.join(branch.path,'.codenode'),{recursive:true});fs.writeFileSync(path.join(branch.path,'.codenode/agent.properties'),'sandbox.mode=off\n');
  await click('切换方案');await until(`window.__codenodeProject.getState().root===${JSON.stringify(branch.path)}`,'workspace switch');
  await until("window.__codenodeSession.getState().messages.some(m=>m.content==='原方案需求')",'checkpoint conversation restored');
+ const restored = "window.__codenodeSession.getState().threadId==='review' && document.querySelector('.pp-input')?.value==='保留主工作区草稿'";
+ await until(restored, 'checkpoint restores the selected conversation and its draft');
+ await js("window.__codenodeSession.getState().patchThread('review',{draft:'仅属于方案 A 的草稿'})");
  await js("window.__codenodeSession.getState().pushUser('方案 A 新需求')");fs.writeFileSync(path.join(branch.path,'code.txt'),'variant A\n');
  await until("[...document.querySelectorAll('.branches-panel button')].some(b=>b.textContent==='切回主工作区'&&!b.disabled)",'switch settled');
  await click('切回主工作区');await until(`window.__codenodeProject.getState().root===${JSON.stringify(fs.realpathSync(root))}`,'main restored');
  await until("!window.__codenodeSession.getState().messages.some(m=>m.content==='方案 A 新需求')",'branch history isolated');assert.equal(fs.readFileSync(path.join(root,'code.txt'),'utf8'),'baseline\n');
+ await until(restored, 'branch draft does not overwrite the main workspace draft');
  await until("[...document.querySelectorAll('.branches-panel button')].some(b=>b.textContent==='比较产物'&&!b.disabled)",'main settled');
  await click('比较产物');await until("document.querySelector('.branches-comparison')?.innerText.includes('方案 A 新需求')",'result context');
  await until("[...document.querySelectorAll('.branches-panel button')].some(b=>b.textContent==='创建隔离方案'&&!b.disabled)",'comparison settled');
@@ -42,8 +56,15 @@ app.whenReady().then(async()=>{try{
  assert.equal(fs.readFileSync(path.join(root,'code.txt'),'utf8'),'baseline\n','preview cannot change main');
  await click('确认采用代码');await until("document.querySelector('.branches-panel')?.innerText.includes('已采用，需重新验证')",'adopted');assert.equal(fs.readFileSync(path.join(root,'code.txt'),'utf8'),'variant A\n');
  assert.equal(await js("window.__codenodeSession.getState().messages.some(m=>m.content.includes('基于当前工作区重新验证'))"),true);
+ assert.equal(await js("window.__codenodeSession.getState().messages.at(-1).threadId"),'review');
  const dir=process.env.CODENODE_BRANCH_PREVIEW_DIR;if(dir){fs.mkdirSync(dir,{recursive:true});for(const theme of ['light','dark']){await js(`window.__codenodeUi.setState({theme:${JSON.stringify(theme)}})`);await until(`document.documentElement.dataset.theme===${JSON.stringify(theme)}`,'theme applied');win.showInactive();await sleep(200);fs.writeFileSync(path.join(dir,theme+'.png'),(await win.webContents.capturePage()).toPNG());win.hide();}}
+ win.setSize(720,600);
+ await until('window.innerWidth===720','narrow layout');
+ assert.ok(await js("(()=>{const d=document.querySelector('dialog.branches-panel:modal');return d && d.scrollWidth<=d.clientWidth+1 && d.getBoundingClientRect().bottom<=innerHeight})()"),'the native modal fits the minimum desktop width');
+ await until("[...document.querySelectorAll('.branches-panel button')].some(b=>b.textContent==='关闭'&&!b.disabled)",'adoption settled');
  await click('关闭');await until("!document.querySelector('.branches-panel')",'dialog closed');
+ assert.equal(await js("document.querySelectorAll('.branch-panel-trigger').length"),1,'only the current project offers code variants');
+ assert.ok(await js("document.activeElement.matches('.project-row-menu summary')"),'closing restores focus to the active project menu');
  console.log('CONVERSATION BRANCHES UI: PASS (real IPC and Git, checkpoint/fork, workspace+history switch, isolation, comparison, adoption and required revalidation)');
 }catch(error){console.error(error);app.exit(1);return;}app.exit(0);}).catch(error=>{console.error(error);app.exit(1)});
 app.on('quit',()=>{try{fs.rmSync(temp,{recursive:true,force:true})}catch{}});

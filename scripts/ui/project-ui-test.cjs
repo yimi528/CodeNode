@@ -13,7 +13,12 @@ const invalidFile = path.join(root, 'invalid.cnode');
 process.env.CODENODE_USER_DATA_DIR = path.join(root, 'userData');
 let win = null;
 let firstSendCalls = 0, completeFirstSend;
-app.on('browser-window-created', (_event, window) => { win = window; });
+if (process.platform === 'darwin') app.dock?.hide();
+app.on('browser-window-created', (_event, window) => {
+  win = window;
+  window.show = () => {};
+  window.webContents.setBackgroundThrottling(false);
+});
 const originalSaveDialog = dialog.showSaveDialog;
 const originalOpenDialog = dialog.showOpenDialog;
 dialog.showSaveDialog = async () => ({ canceled: false, filePath: projectFile });
@@ -773,7 +778,7 @@ app.whenReady().then(async () => {
       await win.webContents.executeJavaScript(`Array.from(document.querySelectorAll('.hermes-model-row > button:first-child')).find(button=>button.textContent.includes('Flash')).click()`);
       await waitFor(async () => await win.webContents.executeJavaScript('document.querySelector(".model-connection-trigger").title.includes("Flash")'), '切回 Flash');
       const frame = await win.webContents.executeJavaScript(`(() => {const input=getComputedStyle(document.querySelector('.pp-input')),composer=getComputedStyle(document.querySelector('.pp-composer'));return {input:input.borderWidth,outer:composer.borderWidth,radius:composer.borderRadius};})()`);
-      assert.equal(frame.input, '0px'); assert.equal(frame.outer, '0px'); assert.equal(frame.radius,'26px');
+      assert.equal(frame.input, '0px'); assert.equal(frame.outer, '1px'); assert.equal(frame.radius,'18px');
       const modelWidth = await win.webContents.executeJavaScript(`document.querySelector('.pp-model').getBoundingClientRect().width`);
       assert.ok(modelWidth >= 120, '配置盒中的模型名应可读');
       await win.webContents.executeJavaScript("document.querySelector('.composer-model-box .mm-close').click()");
@@ -819,14 +824,14 @@ app.whenReady().then(async () => {
       assert.equal(await win.webContents.executeJavaScript('Array.from(document.querySelectorAll(".workspace-tabs button")).some(button=>button.textContent==="预览")'), false);
       fs.writeFileSync(path.join(root,'readme.txt'),'文件内容直接打开');
       await win.webContents.executeJavaScript('window.__codenodeProject.getState().refresh()');
+      await waitFor(() => win.webContents.executeJavaScript("!document.querySelector('.startup-splash')"), '启动完成后使用快捷键');
       await win.webContents.executeJavaScript(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'p',ctrlKey:true,bubbles:true,cancelable:true}))`);
       await waitFor(async () => await win.webContents.executeJavaScript(`!!document.querySelector('.workspace-project .pm-file[title="readme.txt"]')`), '编辑器项目树');
       await win.webContents.executeJavaScript(`document.querySelector('.workspace-project .pm-file[title="readme.txt"]').click()`);
       await waitFor(async () => await win.webContents.executeJavaScript('document.querySelector(".files-document .dock-code-editor")?.value==="文件内容直接打开"'), '显式编辑入口');
-      win.showInactive(); await sleep(100);
+      await sleep(100);
       fs.mkdirSync(path.join(__dirname,"../../out"),{recursive:true});
       fs.writeFileSync(path.join(__dirname,"../../out/unified-file-view.png"),(await win.webContents.capturePage()).toPNG());
-      win.hide();
 
       await win.webContents.executeJavaScript(`(() => {const editor=document.querySelector('.files-document .dock-code-editor');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(editor,'修改后的文件内容');editor.dispatchEvent(new Event('input',{bubbles:true}));})()`);
       await sleep(80);
@@ -852,92 +857,94 @@ app.whenReady().then(async () => {
 
       await win.webContents.executeJavaScript(`document.querySelector('.activity-bar button[aria-label="工作台"]').click()`);
       await sleep(80);
-      const beforeProjectOrder = await win.webContents.executeJavaScript('Array.from(document.querySelectorAll(".project-group-name")).map(button=>button.title)');
+      const ui = source => win.webContents.executeJavaScript(source);
+      const projectOrder = () => ui('Array.from(document.querySelectorAll(".project-group-name"),button=>button.title)');
+      const beforeProjectOrder = await projectOrder();
       const projectGroup = file => `[...document.querySelectorAll('.project-group')].find(group => group.dataset.projectPath === ${JSON.stringify(file)})`;
-      await win.webContents.executeJavaScript(`(${projectGroup(alternateFile)}).querySelector('.project-group-name').click()`);
-      await waitFor(async () => await win.webContents.executeJavaScript(`!!(${projectGroup(alternateFile)})?.querySelector('.project-session-row button')`), '展开其他项目');
-      assert.equal(await win.webContents.executeJavaScript('window.__codenodeProject.getState().projectFile'), projectFile);
-      assert.deepEqual(await win.webContents.executeJavaScript('Array.from(document.querySelectorAll(".project-group-name")).map(button=>button.title)'), beforeProjectOrder, 'expanding another project must not reorder projects');
-      await win.webContents.executeJavaScript(`(${projectGroup(alternateFile)}).querySelector('.project-session-row button').click()`);
-      await waitFor(async () => await win.webContents.executeJavaScript('window.__codenodeProject.getState().projectFile === '+JSON.stringify(alternateFile)+' && window.__codenodeSession.getState().activeId==="alternate-session"'), '进入其他项目对话');
-      assert.deepEqual(await win.webContents.executeJavaScript('Array.from(document.querySelectorAll(".project-group-name")).map(button=>button.title)'), beforeProjectOrder);
-      await waitFor(async () => await win.webContents.executeJavaScript(`window.__codenodeUi.getState().booted && window.__codenodeProject.getState().projectFile === ${JSON.stringify(projectFile)}`), '恢复上次打开的工程');
-      await waitFor(async () => await win.webContents.executeJavaScript('window.__codenodeProject.getState().root === '+JSON.stringify(root)+' && window.__codenodeProject.getState().projectFile === '+JSON.stringify(projectFile)), '返回原项目');
-      assert.deepEqual(await win.webContents.executeJavaScript('Array.from(document.querySelectorAll(".project-group-name")).map(button=>button.title)'), beforeProjectOrder);
-      await win.webContents.executeJavaScript('(() => { const button=document.querySelector(".project-group-name"); if (button.getAttribute("aria-expanded") === "true") button.click(); })()');
-      await sleep(80);
-      assert.equal(await win.webContents.executeJavaScript('document.querySelectorAll(".project-session-row").length'), 0);
-      await win.webContents.executeJavaScript('document.querySelector(".project-group-name").click()');
-      await sleep(80);
-      await win.webContents.executeJavaScript(`(()=>{const menu=document.querySelector('.project-row-menu');menu.open=true;const button=Array.from(menu.querySelectorAll('button')).find(b=>b.textContent==='置顶');if(!button)throw new Error('项目菜单缺少置顶按钮');button.click();})()`);
-      await sleep(80);
-      assert.ok(await win.webContents.executeJavaScript('document.querySelector(".project-group-name").textContent.includes("置顶")'));
-      const originalSession = await win.webContents.executeJavaScript('window.__codenodeSession.getState().activeId');
-      await win.webContents.executeJavaScript('window.__codenodeSession.getState().pushUser("原对话记录")');
-      const beforeDraftCount = await win.webContents.executeJavaScript('window.__codenodeSession.getState().order.length');
-      await win.webContents.executeJavaScript('document.querySelector(".project-nav-new").click()');
-      await sleep(100);
-      assert.equal(await win.webContents.executeJavaScript('window.__codenodeSession.getState().activeId'), null);
-      assert.equal(await win.webContents.executeJavaScript('window.__codenodeSession.getState().order.length'), beforeDraftCount);
-      assert.equal(await win.webContents.executeJavaScript('document.querySelector(".pp-input").value'), '');
-      assert.equal(await win.webContents.executeJavaScript('window.__codenodeSession.getState().messages.length'), 0);
-      await win.webContents.executeJavaScript('document.querySelector(".project-nav-new").click()');
-      await sleep(80);
-      assert.equal(await win.webContents.executeJavaScript('window.__codenodeSession.getState().order.length'), beforeDraftCount);
-      await win.webContents.executeJavaScript('window.__codenodeSession.getState().startOnCurrent("第一条任务")');
-      await sleep(80);
-      assert.equal(await win.webContents.executeJavaScript('window.__codenodeSession.getState().order.length'), beforeDraftCount+1);
-      assert.notEqual(await win.webContents.executeJavaScript('window.__codenodeSession.getState().activeId'), originalSession);
-      await win.webContents.executeJavaScript('document.querySelector(".project-nav-sessions button").click()');
-      await sleep(100);
-      assert.equal(await win.webContents.executeJavaScript('window.__codenodeSession.getState().activeId'), originalSession);
-      assert.ok(await win.webContents.executeJavaScript('window.__codenodeSession.getState().messages.some(m=>m.content==="原对话记录")'));
-      const archiveCount = await win.webContents.executeJavaScript('window.__codenodeSession.getState().order.length');
-      await win.webContents.executeJavaScript('(() => { const store=window.__codenodeSession; const state=store.getState(); state.order.forEach(id=>store.getState().setArchived(id,true)); })()');
-      await sleep(80);
-      assert.equal(await win.webContents.executeJavaScript('window.__codenodeSession.getState().order.length'), archiveCount, 'archiving the last canvas must not create another canvas');
-      assert.equal(await win.webContents.executeJavaScript('window.__codenodeSession.getState().activeId'), null);
-      assert.equal(await win.webContents.executeJavaScript('document.querySelectorAll(".project-session-row").length'), 0);
-      await win.webContents.executeJavaScript('(() => { const state=window.__codenodeSession.getState(); const list=state.order.map(id=>state.sessions[id]); state.restoreSessions(list,state.messages); })()');
-      await sleep(80);
-      assert.equal(await win.webContents.executeJavaScript('window.__codenodeSession.getState().order.length'), archiveCount, 'restoring all archived canvases must not create a replacement');
-      assert.equal(await win.webContents.executeJavaScript('window.__codenodeSession.getState().activeId'), null);
-      await win.webContents.executeJavaScript('window.__codenodeSession.getState().newCanvas()');
-      assert.equal(await win.webContents.executeJavaScript('window.__codenodeSession.getState().current().label'), '画布1', 'new canvas after clearing the visible list must restart at 1');
-      await win.webContents.executeJavaScript('window.__codenodeSession.getState().newCanvas()');
-      assert.equal(await win.webContents.executeJavaScript('window.__codenodeSession.getState().current().label'), '画布2');
-      await win.webContents.executeJavaScript('(() => { const state=window.__codenodeSession.getState(); const first=state.order.find(id=>!state.sessions[id].archived && state.sessions[id].label==="画布1"); state.setArchived(first,true); state.newCanvas(); })()');
-      assert.equal(await win.webContents.executeJavaScript('window.__codenodeSession.getState().current().label'), '画布1', 'reuse an available number without renaming canvas 2');
-      await win.webContents.executeJavaScript('(() => { const state=window.__codenodeSession.getState(); const originals=state.order.slice(0,'+archiveCount+').map(id=>state.sessions[id]); state.restoreSessions(originals,state.messages); })()');
-      await win.webContents.executeJavaScript('(() => { const store=window.__codenodeSession; store.getState().order.forEach(id=>store.getState().setArchived(id,false)); })()');
-      await sleep(80);
-      await win.webContents.executeJavaScript('window.__codenodeSession.getState().switchSession('+JSON.stringify(originalSession)+')');
+      const chooseProject = async file => {
+        await ui(`(${projectGroup(file)}).querySelector('.project-group-name').click()`);
+        await waitFor(() => ui(`window.__codenodeProject.getState().projectFile===${JSON.stringify(file)} &&
+          !!(${projectGroup(file)})?.querySelector('.project-group-name[aria-current=page]:not(:disabled)')`), '切换到 ' + path.basename(file));
+        assert.deepEqual(await projectOrder(), beforeProjectOrder, 'switching a project must not reorder the sidebar');
+      };
+      // The current navigation opens the project directly and only shows that project's chats.
+      assert.equal(await ui(`!!(${projectGroup(alternateFile)}).querySelector('.project-chat-list')`), false);
+      await chooseProject(alternateFile);
+      assert.equal(await ui('window.__codenodeSession.getState().activeId'), 'alternate-session');
+      assert.equal(await ui(`!!(${projectGroup(projectFile)}).querySelector('.project-chat-list')`), false);
+      await chooseProject(projectFile);
+      assert.equal(await ui('window.__codenodeProject.getState().root'), root);
+      await ui(`(()=>{const menu=(${projectGroup(projectFile)}).querySelector('.project-row-menu');menu.open=true;
+        [...menu.querySelectorAll('button')].find(b=>b.textContent==='置顶').click()})()`);
+      await waitFor(()=>ui("document.querySelector('.project-group-name').textContent.includes('置顶')"), '项目置顶');
+
+      // A draft has no permanent thread until the first message. All conversations share the one canvas.
+      const originalSession = await ui('window.__codenodeSession.getState().activeId');
+      const originalThread = await ui('window.__codenodeSession.getState().threadId');
+      await ui('window.__codenodeSession.getState().pushUser("原对话记录")');
+      const beforeDraftCount = await ui('window.__codenodeSession.getState().threads.length');
+      await ui('document.querySelector(".thread-create").click()');
+      await waitFor(()=>ui('window.__codenodeSession.getState().pendingThread && document.querySelector(".pp-input").value===""'), '空白聊天');
+      const draftId = await ui('window.__codenodeSession.getState().threadId');
+      assert.notEqual(draftId, originalThread);
+      assert.equal(await ui('window.__codenodeSession.getState().threads.length'), beforeDraftCount);
+      assert.equal(await ui('document.querySelectorAll(".ap-body .cs-msg").length'), 0);
+      await ui('document.querySelector(".thread-create").click()');
+      assert.equal(await ui('window.__codenodeSession.getState().threadId'), draftId, 'repeated New must reuse the blank draft');
+      await ui('window.__codenodeSession.getState().pushUser("第一条任务")');
+      assert.equal(await ui('window.__codenodeSession.getState().threads.length'), beforeDraftCount + 1);
+      assert.equal(await ui('window.__codenodeSession.getState().activeId'), originalSession);
+      await waitFor(()=>ui(`!!document.querySelector('[data-thread-id="${originalThread}"]')`), '原聊天入口');
+      await ui(`document.querySelector('[data-thread-id="${originalThread}"]').click()`);
+      await waitFor(()=>ui('document.querySelector(".ap-body").innerText.includes("原对话记录")'), '还原原聊天');
+      assert.equal(await ui('document.querySelector(".ap-body").innerText.includes("第一条任务")'), false);
+
+      // Keep the legacy all-archived restore guard. Repeated newCanvas now ensures one active canvas.
+      const legacy = await ui(`(()=>{
+        const store=window.__codenodeSession, get=store.getState;
+        get().syncActiveGraph();
+        const original=get(); original.order.forEach(id=>get().setArchived(id,true));
+        const archived=get(),count=archived.order.length;
+        archived.restoreSessions(archived.order.map(id=>archived.sessions[id]),archived.messages);
+        const restored=get();
+        get().newCanvas();const first=get().current();
+        get().newCanvas();const again=get().current();
+        get().restoreSessions(original.order.map(id=>original.sessions[id]),original.messages,original.activeId,original.memoryConversationId,original.memoryTaskEpoch);
+        store.setState({threads:original.threads,threadId:original.threadId,pendingThread:original.pendingThread});
+        return {count,archivedId:archived.activeId,restoredId:restored.activeId,restoredCount:restored.order.length,
+          name:first.label,reused:first.id===again.id};
+      })()`);
+      assert.deepEqual(legacy, {count:1,archivedId:null,restoredId:null,restoredCount:1,name:'画布1',reused:true});
+      assert.equal(await ui('window.__codenodeSession.getState().activeId'), originalSession);
+      assert.equal(await ui('window.__codenodeSession.getState().messages.some(m=>m.content==="原对话记录")'),true);
       const samePage = await win.webContents.executeJavaScript(`(() => { const canvas=document.querySelector('.canvas-wrap').getBoundingClientRect(), composer=document.querySelector('.pp-composer').getBoundingClientRect(), panel=document.querySelector('.conversation-right').getBoundingClientRect(); return {canvas:canvas.height,composer:composer.height,separated:canvas.right<=panel.left,mode:getComputedStyle(document.querySelector('.conversation-right')).position,visible:getComputedStyle(document.querySelector('.workspace-canvas')).visibility}; })()`);
       assert.ok(samePage.canvas > 150 && samePage.composer > 80 && (samePage.separated || samePage.mode === 'absolute') && samePage.visible === 'visible', 'canvas and composer must be usable together on the same page');
-      await win.webContents.executeJavaScript('document.querySelector(".session-archive").click()');
-      await waitFor(async () => cnode.decodeCnode(fs.readFileSync(projectFile)).canvases?.sessions.some(s=>s.id===originalSession && s.archived), '归档写入工程');
-      assert.notEqual(await win.webContents.executeJavaScript('window.__codenodeSession.getState().activeId'), originalSession);
+      const savedThread = () => cnode.decodeCnode(fs.readFileSync(projectFile)).canvases?.threads?.find(t=>t.id===originalThread);
+      await ui(`document.querySelector('[data-thread-id="${originalThread}"] + .chat-archive-action').click()`);
+      await waitFor(async()=>!!savedThread()?.archiveKey, '归档写入工程');
+      assert.notEqual(await ui('window.__codenodeSession.getState().threadId'),originalThread);
+      assert.equal(await ui('window.__codenodeSession.getState().activeId'),originalSession);
       win.webContents.reload();
-      await waitFor(async () => await win.webContents.executeJavaScript('document.querySelectorAll(".project-group-name").length > 1').catch(()=>false), '重启后的最近工程');
-      await waitFor(async () => await win.webContents.executeJavaScript(`window.__codenodeUi.getState().booted && window.__codenodeProject.getState().projectFile === ${JSON.stringify(projectFile)}`), '恢复上次打开的工程');
-      await waitFor(async () => await win.webContents.executeJavaScript(`!!document.querySelector('.pp-input') && window.__codenodeSession?.getState().sessions['${originalSession}']?.archived === true`).catch(()=>false), '重启后保留归档');
-      assert.deepEqual(await win.webContents.executeJavaScript('Array.from(document.querySelectorAll(".project-group-name")).map(button=>button.title)'), beforeProjectOrder, 'project order must survive reload and reopening');
-      await win.webContents.executeJavaScript('document.querySelector(".project-nav-archive").click()');
-      await waitFor(async () => await win.webContents.executeJavaScript('!!document.querySelector(".archived-chat-row")'), '从聊天侧栏打开归档');
-      await sleep(100);
-      assert.ok(await win.webContents.executeJavaScript('document.querySelector(".settings-content").textContent.includes("画布1")'));
-      await win.webContents.executeJavaScript(`Array.from(document.querySelectorAll('.settings-content button')).find(b=>b.textContent==='恢复').click()`);
-      await waitFor(async () => cnode.decodeCnode(fs.readFileSync(projectFile)).canvases?.sessions.some(s=>s.id===originalSession && !s.archived), '恢复写入工程');
+      await waitFor(()=>ui(`window.__codenodeUi?.getState().booted && window.__codenodeProject.getState().projectFile===${JSON.stringify(projectFile)}
+        && document.querySelectorAll('.project-group-name').length>1 && !document.querySelector('.startup-splash')`).catch(()=>false), '重启后恢复原工程');
+      assert.equal(await ui(`!!document.querySelector('[data-thread-id="${originalThread}"]')`),false);
+      assert.deepEqual(await projectOrder(),beforeProjectOrder,'project order must survive reload and reopening');
+      await ui('document.querySelector(".global-settings-trigger").click()');
+      await waitFor(()=>ui('!!document.querySelector(".settings-archive button")'), '设置中的归档入口');
+      await ui('document.querySelector(".settings-archive button").click()');
+      await waitFor(()=>ui('document.querySelector(".archived-chat-row")?.textContent.includes("原对话记录")'), '重启后保留归档');
+      await ui(`document.querySelector('.archived-chat-row button[aria-label^="恢复聊天"]').click()`);
+      await waitFor(async()=>!!savedThread() && !savedThread().archiveKey, '恢复写入工程');
+      await waitFor(()=>ui(`!!document.querySelector('[data-thread-id="${originalThread}"]') && window.__codenodeSession.getState().messages.some(m=>m.content==="原对话记录")`), '恢复原聊天消息');
       await win.webContents.executeJavaScript('document.querySelector(".settings-close").click();document.querySelector(".global-settings-trigger").click()');
       await waitFor(async () => await win.webContents.executeJavaScript('!!document.querySelector(".settings-layout nav")'), '打开设置');
       await win.webContents.executeJavaScript(`[...document.querySelectorAll('.settings-layout nav button')].find(b=>b.textContent==='项目与工具').click()`);
       await win.webContents.executeJavaScript(`[...document.querySelectorAll('.settings-content summary')].find(el=>el.textContent==='项目检索').click()`);
       await waitFor(async () => await win.webContents.executeJavaScript('!!document.querySelector(".dock-rag-settings")'), '展开项目检索');
-      win.showInactive(); await sleep(150);
+      await sleep(150);
       fs.mkdirSync(path.join(__dirname,"../../out"),{recursive:true});
       const settingsShot = await Promise.race([win.webContents.capturePage(),sleep(5000).then(()=>{throw new Error('capture timeout');})]);
       fs.writeFileSync(path.join(__dirname,"../../out/global-settings.png"),settingsShot.toPNG());
-      win.hide();
       await win.webContents.executeJavaScript('document.querySelector(".settings-close").click()');
       assert.equal(await win.webContents.executeJavaScript('Array.from(document.querySelectorAll(".toolbar button")).some(b=>b.textContent.trim()==="终端")'), false);
       await win.webContents.executeJavaScript('window.__codenodeUi.getState().openDock("terminal")');
@@ -951,38 +958,44 @@ app.whenReady().then(async () => {
       await sleep(100);
       await win.webContents.executeJavaScript(`document.querySelector('.hermes-settings-trigger').click()`);
       await sleep(100);
-      const flyoutPosition = await win.webContents.executeJavaScript(`(() => { const main=document.querySelector('.hermes-model-menu').getBoundingClientRect(); const sub=document.querySelector('.hermes-effort-menu').getBoundingClientRect(); return {right:main.right,left:sub.left,subRight:sub.right,viewport:innerWidth}; })()`);
-      assert.ok(flyoutPosition.left >= flyoutPosition.right && flyoutPosition.subRight <= flyoutPosition.viewport, 'effort must be a separate right-hand submenu');
-      win.showInactive(); await sleep(150);
+      const flyout = await ui(`(() => {
+        const main=document.querySelector('.hermes-model-menu').getBoundingClientRect();
+        const sub=document.querySelector('.hermes-effort-menu').getBoundingClientRect();
+        return {side:main.right+sub.width<innerWidth ? sub.left>=main.right : sub.right<=main.left,
+          fits:sub.width>0 && sub.left>=0 && sub.right<=innerWidth && sub.top>=0 && sub.bottom<=innerHeight};
+      })()`);
+      assert.deepEqual(flyout,{side:true,fits:true},'effort appears next to the model menu, opening to the left when the right edge is too close');
+      await sleep(150);
       fs.mkdirSync(path.join(__dirname,"../../out"),{recursive:true});
       const pickerShot = await Promise.race([win.webContents.capturePage(),sleep(5000).then(()=>{throw new Error('capture timeout');})]);
       fs.writeFileSync(path.join(__dirname,"../../out/hermes-model-picker.png"),pickerShot.toPNG());
-      win.hide();
       await win.webContents.executeJavaScript(`document.querySelectorAll('.hermes-effort-menu button')[2].click()`);
       await sleep(100);
       assert.ok(await win.webContents.executeJavaScript('document.querySelector(".pp-model").textContent.includes("max")'));
       assert.equal(await win.webContents.executeJavaScript('document.querySelectorAll(".pp-controls > select.pp-effort").length'), 0);
       await win.webContents.executeJavaScript('document.querySelector(".pp-model").click()');
+      await ui('document.querySelector(".composer-model-box .mm-close").click()');
       assert.equal(await win.webContents.executeJavaScript('Array.from(document.querySelectorAll(".toolbar summary")).some(el=>el.textContent.includes("项目"))'), false);
-      await win.webContents.executeJavaScript(`document.querySelector('.toolbar-dropdown').open=true`);
-      await win.webContents.executeJavaScript(`Array.from(document.querySelectorAll('.toolbar-menu button')).find(b=>b.textContent.trim()==='画布快照').click()`);
+      const checkpoints=Menu.getApplicationMenu().getMenuItemById('checkpoints');
+      checkpoints.click(checkpoints,win);
       await waitFor(async () => await win.webContents.executeJavaScript('!!document.querySelector(".dock-checkpoints")'), '恢复菜单入口');
       await win.webContents.executeJavaScript('window.__codenodeUi.getState().closeDock()');
-      win.showInactive(); await sleep(200);
+      await sleep(200);
       fs.mkdirSync(path.join(__dirname,"../../out"),{recursive:true});
       const capture = await Promise.race([win.webContents.capturePage(),sleep(5000).then(()=>{throw new Error('capture timeout');})]);
       fs.writeFileSync(path.join(__dirname,"../../out/workbench-clean.png"),capture.toPNG());
       fs.writeFileSync(path.join(__dirname,"../../out/workbench-glass-dark.png"),capture.toPNG());
       assert.equal(await win.webContents.executeJavaScript('!!document.querySelector(".toolbar-theme")'), false);
-      await win.webContents.executeJavaScript('window.__codenodeUi.getState().openSettings("general")');
-      await sleep(80);
-      await win.webContents.executeJavaScript('document.querySelector("[data-theme-choice=light]").click()');
+      await ui('window.__codenodeUi.getState().setTheme("dark")');
+      await ui('window.__codenodeUi.getState().openSettings("general")');
+      await waitFor(()=>ui('!!document.querySelector("[data-theme-choice=light]")'), '日间主题按钮');
+      await ui('document.querySelector("[data-theme-choice=light]").click()');
       await win.webContents.executeJavaScript('window.__codenodeUi.getState().closeSettings()');
       await waitFor(async () => await win.webContents.executeJavaScript('document.documentElement.dataset.theme==="light"'), '日间主题');
       await sleep(250);
       assert.equal(await win.webContents.executeJavaScript('localStorage.getItem("codenode.theme")'), 'light');
       const material = await win.webContents.executeJavaScript(`(() => { const panel=getComputedStyle(document.querySelector('.pp-composer')); return {background:panel.backgroundColor,blur:panel.backdropFilter}; })()`);
-      assert.ok(material.background.startsWith('rgba(') && material.blur.includes('blur'), '主题应使用透明玻璃材质');
+      assert.deepEqual(material, {background:'rgb(255, 255, 255)',blur:'none'}, '日间输入框应保持纯白、不透明');
       const dayCapture = await Promise.race([win.webContents.capturePage(),sleep(5000).then(()=>{throw new Error('capture timeout');})]);
       fs.writeFileSync(path.join(__dirname,"../../out/workbench-glass-light.png"),dayCapture.toPNG());
       win.setSize(500,740); await sleep(200);
@@ -990,7 +1003,7 @@ app.whenReady().then(async () => {
       await sleep(100);
       const narrow = await win.webContents.executeJavaScript(`(() => { const toolbar=document.querySelector('.toolbar'); const input=document.querySelector('.pp-input'); return {overflow:toolbar.scrollWidth>toolbar.clientWidth,input:input.getBoundingClientRect().width}; })()`);
       assert.ok(!narrow.overflow && narrow.input>200, 'narrow window toolbar and composer must remain usable');
-      win.hide(); win.setSize(1300,850);
+      win.setSize(1300,850);
       await sleep(100);
       await win.webContents.executeJavaScript(`(() => { const graph=window.__codenodeStore.getState(); graph.addNode({id:'phase-one',type:'task',position:{x:40,y:40},data:{label:'阶段一',prompt:'',status:'pending'}}); graph.addNode({id:'phase-two',type:'stage',position:{x:400,y:40},data:{label:'阶段二',prompt:'第二阶段原文',status:'pending'}}); graph.setSelectedIds(['phase-one']); })()`);
       await sleep(100);
@@ -1120,15 +1133,17 @@ app.whenReady().then(async () => {
     app.quit();
   } catch (error) {
     console.error('PROJECT UI TEST: FAIL', error);
-    process.exitCode = 1;
-    app.quit();
+    // Electron can return success from app.quit() despite a failed assertion.
+    cleanup();
+    app.exit(1);
   }
 });
 
-app.on('will-quit', () => {
+function cleanup() {
   dialog.showSaveDialog = originalSaveDialog;
   dialog.showOpenDialog = originalOpenDialog;
   if (path.dirname(path.resolve(root)) === path.resolve(os.tmpdir()) && path.basename(root).startsWith('codenode-project-ui-')) {
     try { fs.rmSync(root, { recursive: true, force: true }); } catch {}
   }
-});
+}
+app.on('will-quit', cleanup);

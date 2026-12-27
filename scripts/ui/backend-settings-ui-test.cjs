@@ -27,6 +27,7 @@ app.whenReady().then(async () => {
   try {
     await waitFor(() => win && js('!!window.__codenodeProject').catch(() => false), 'stores');
     win.hide();
+    win.webContents.setBackgroundThrottling(false); // allow the reply animation to finish in the hidden window
     await js(`window.__codenodeUi.getState().updatePreferences({autoSaveEnabled:false})`);
     await js(`window.__codenodeProject.getState().loadRoot(${JSON.stringify(projectRoot)})`);
     await waitFor(() => js('!!document.querySelector(".pp-input")'), 'composer');
@@ -192,13 +193,35 @@ app.whenReady().then(async () => {
       {root:projectRoot,selected:'source.txt',draft:'draft\nunsaved\nthird'},'editor fixture must contain an unsaved selected-file draft before ACP starts');
     await js(`(()=>{window.__editorReadRequests=[];window.__offEditorReadTrace=window.codenode.onToolRequest(r=>{if(r.type==='editor_read')window.__editorReadRequests.push(r);});return true;})()`);
     await js(`window.__codenodeSession.getState().beginTurn()`);
-    const actual = await win.webContents.executeJavaScript(`(async()=>{const approve=window.codenode.onToolRequest(r=>{if(r.type==='confirm')window.codenode.respondToolRequest(r.id,{ok:true});});const off=window.codenode.onAgentDelta(d=>window.__codenodeSession.getState().streamDelta(d));try{return await window.codenode.agentChat({projectRoot:${JSON.stringify(projectRoot)},prompt:'Full ACP UI test',requestId:'full-acp-ui',document:window.__codenodeSession.getState().getDocument()});}finally{off();approve();}})()`);
+    const { actual, kinds } = await js(`(async()=>{
+      const session=window.__codenodeSession;
+      const kinds=[];
+      const approve=window.codenode.onToolRequest(r=>{if(r.type==='confirm')window.codenode.respondToolRequest(r.id,{ok:true});});
+      const off=window.codenode.onAgentDelta(d=>{kinds.push(d.kind);session.getState().streamDelta(d);});
+      try {
+        const actual=await window.codenode.agentChat({projectRoot:${JSON.stringify(projectRoot)},prompt:'Full ACP UI test',
+          requestId:'full-acp-ui',document:session.getState().getDocument()});
+        if(actual.state==='COMPLETED')session.getState().finishTurn(actual.reply,'',actual.toolCalls||[]);
+        return {actual,kinds};
+      } finally {off();approve();}
+    })()`);
     assert.equal(actual.state,'COMPLETED',actual.error);
     const editorReadRequests=JSON.parse(await js(`JSON.stringify(window.__editorReadRequests)`));await js(`(()=>{window.__offEditorReadTrace();delete window.__offEditorReadTrace;return true;})()`);
     assert.equal(JSON.parse(fs.readFileSync(path.join(projectRoot,'report.json'),'utf8')).read.result.content,'unsaved','client reads live editor draft via renderer bridge: '+JSON.stringify(editorReadRequests));
     assert.equal(JSON.parse(fs.readFileSync(path.join(projectRoot,'report.json'),'utf8')).mcpRead.result.isError,false,'MCP relay executes the real CodeNode workbench tool');
-    await js(`window.__codenodeSession.getState().stopTurn()`);
-    for(const theme of ['light','dark']) { await js(`window.__codenodeUi.setState({theme:${JSON.stringify(theme)}})`); await sleep(80); assert.equal(await js(`document.querySelectorAll('.cs-msg-agent audio').length > 0`),true,'audio events render in '+theme); assert.equal(await js(`document.querySelectorAll('.cs-msg-agent details').length > 0`),true,'ACP events render in '+theme); }
+    // Full protocol data stays in the run journal. Only the public reply and usage cross into chat.
+    const journal=runStore.readRun(projectRoot,'full-acp-ui');
+    assert.ok(journal.some(e=>e.type==='backend_content' && e.content?.type==='audio' && e.content.mimeType==='audio/wav'));
+    assert.ok(journal.some(e=>e.type==='backend_info' && e.info?.sessionUpdate==='usage_update'));
+    assert.deepEqual(kinds.filter(kind=>['backend_info','backend_content','backend_terminal','reasoning'].includes(kind)),[]);
+    assert.ok(kinds.includes('content') && kinds.includes('context_usage'));
+    assert.equal(await js('window.__codenodeSession.getState().contextUsed'),15);
+    for(const theme of ['light','dark']) {
+      await js(`window.__codenodeUi.setState({theme:${JSON.stringify(theme)}})`);
+      await waitFor(()=>js(`document.documentElement.dataset.theme==='${theme}' && [...document.querySelectorAll('.cs-msg-agent .cs-msg-text')].some(el=>el.textContent.includes('FULL_ACP_OK'))`),'ACP reply in '+theme);
+      assert.equal(await js(`document.querySelectorAll('.cs-msg-agent audio').length`),0);
+      assert.doesNotMatch(await js(`document.querySelector('.ap-body').textContent`),/Fixture thought|fixture:\/\/resource|aGk=|usage_update/);
+    }
     for(const theme of ['light','dark']){
       await js(`window.__codenodeUi.setState({theme:${JSON.stringify(theme)}})`);
       const acceptanceGoal=goalStore.createGoal(projectRoot,{title:'Independent acceptance '+theme,criteria:['first command passes','second command passes']});

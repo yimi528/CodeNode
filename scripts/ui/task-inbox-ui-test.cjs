@@ -94,13 +94,26 @@ async function main() {
     await wait('!!document.querySelector("#inbox-options:popover-open")');
     assert.ok(await js('(()=>{const m=document.getElementById("inbox-options").getBoundingClientRect();return m.x>0 && m.right<=innerWidth && m.bottom<=innerHeight;})()'));
   };
+  const fromMenu = async selector => {
+    await more();
+    await click(selector);
+    await wait('!document.querySelector("#inbox-options:popover-open")');
+  };
+  const pickStatus = async status => {
+    assert.ok(await js('document.querySelector(".inbox-view-picker select").checkVisibility()'));
+    await js('pickFilter(".inbox-view-picker select",'+JSON.stringify(status)+')');
+    // The native select value changes before React has finished replacing the rows.
+    await wait(`document.querySelector('.inbox-view-picker select').value===${JSON.stringify(status)} &&
+      !!document.querySelector('.inbox-row') &&
+      [...document.querySelectorAll('.inbox-row')].every(row=>row.dataset.category===${JSON.stringify(status)})`);
+  };
   try {
     const file = path.join(source,'dist/index.html');
     await win.loadFile(file);
     await wait('window.__codenodeUi?.getState().booted && !document.querySelector(".startup-splash")');
     assert.equal(await js('document.documentElement.dataset.theme'),'light','white is the default for a new profile');
     await click('.activity-bar [aria-label="任务收件箱"]');
-    await wait('document.querySelector(".inbox-empty")?.innerText.includes("导入外部")');
+    await wait('document.querySelector(".inbox-empty")?.innerText.includes("任务会自动出现")');
     await capture('empty');
     const {decision,bench} = seed();
     await win.loadFile(file);
@@ -113,6 +126,8 @@ async function main() {
     assert.equal(await js('document.querySelectorAll(".inbox-row").length'),6);
     assert.equal(await js('!!document.querySelector(".inbox-detail")'),false,'the first screen is a task list, with no automatic selection');
     assert.ok(await js('[".app",".activity-bar",".task-inbox"].every(s=>getComputedStyle(document.querySelector(s)).backgroundColor==="rgb(255, 255, 255)" || (s===".activity-bar" && getComputedStyle(document.querySelector(s)).backgroundColor==="rgba(0, 0, 0, 0)"))'));
+    assert.deepEqual(await js('[...document.querySelectorAll(".inbox-tools button")].filter(e=>e.checkVisibility()).map(e=>e.getAttribute("aria-label"))'), ['搜索任务','更多操作']);
+    assert.equal(await js('document.querySelectorAll(".inbox-view-picker option").length'),7);
     await capture('inbox');
     await click('.toolbar-navigation-toggle');
     await wait('document.querySelector(".inbox-view-picker select").checkVisibility()');
@@ -127,7 +142,7 @@ async function main() {
     await wait('innerWidth<=400');
     await capture('phone');
     await more();
-    await click('.inbox-options button:nth-child(2)');
+    await click('.inbox-stats-trigger');
     await click('[aria-label="关闭统计"]');
     await wait('document.activeElement===document.querySelector(".inbox-more")');
     win.setContentSize(1360,840);
@@ -160,7 +175,7 @@ async function main() {
     assert.match(copied,/SampleBench[\s\S]*是否先补跑缺失样本[\s\S]*只报告共同样本/);
     assert.doesNotMatch(copied,/OMITTED-PROMPT|\/Users\/|\.codenode/);
     assert.equal(fs.readFileSync(path.join(bench.root,'.codenode/goals.json'),'utf8'),before);
-    await click('[data-filter="decision"]');
+    await pickStatus('decision');
     assert.equal(await js('document.querySelectorAll(".inbox-row").length'),3);
     await selectFirst();
     // Simulate foreground focus in our deliberately hidden test window.
@@ -195,14 +210,15 @@ async function main() {
     await wait('document.querySelector(".goal-decision").innerText.includes("已决定")');
     await open();
     await wait('document.querySelectorAll(".inbox-row").length===2');
-    await click('.inbox-stats-trigger');
+    await fromMenu('.inbox-stats-trigger');
     assert.equal(await js('document.querySelector(".inbox-statistics[open] dd").textContent'),'1 次');
     await wait('document.querySelector(".inbox-statistics").innerText.includes("前台用时")');
     assert.ok(await js('JSON.parse(localStorage.getItem("codenode.inbox.foreground.v1")).ms > 0'));
     await capture('statistics');
     await click('[aria-label="关闭统计"]');
-    await wait('document.activeElement===document.querySelector(".inbox-stats-trigger")');
-    await click('[data-filter="review"]');
+    await wait('document.activeElement===document.querySelector(".inbox-more")');
+    await pickStatus('review');
+    await wait('[...document.querySelectorAll(".inbox-row")].some(r=>r.innerText.includes("验收第一批设计成品"))');
     await js('[...document.querySelectorAll(".inbox-row")].find(r=>r.innerText.includes("验收第一批设计成品")).click()');
     await wait('document.querySelector(".inbox-actions button")?.innerText.includes("查看验收")');
     await click('.inbox-actions button');
@@ -259,7 +275,7 @@ async function main() {
     assert.equal(await js('document.querySelectorAll(".inbox-row").length'),8);
     await click('.inbox-banner button');
     await wait('document.querySelectorAll(".inbox-row").length===7');
-    await click('.inbox-tools button[aria-label="刷新收件箱"]');
+    await fromMenu('.inbox-options button[aria-label="刷新收件箱"]');
     await wait('!document.querySelector(".inbox-tools button:disabled")');
     // Keep the test hermetic. The main-process account/URL checks are
     // separately exercised against synthetic protocol and SQLite fixtures.
@@ -283,8 +299,11 @@ async function main() {
     });
     win.setContentSize(1360,852);
     await wait('window.innerWidth>1100');
-    await click('.inbox-codex button');
+    await click('[aria-label="搜索任务"]');
+    await js('inputValue(".inbox-search input","仅用于测试的查询")');
+    await fromMenu('.inbox-options [aria-label="连接本机 Codex"]');
     await wait('document.querySelectorAll(".inbox-row").length===9');
+    assert.equal(await js('document.querySelector(".inbox-search input").checkVisibility()'), false, 'source selection clears stale search');
     assert.equal(await js('document.querySelectorAll(".inbox-projects button").length'),6,'five project roots and the all-projects control');
     await click('[data-filter="running"]');
     await wait('document.querySelectorAll(".inbox-row").length===1');
@@ -309,16 +328,16 @@ async function main() {
     await click('.inbox-evidence > summary');
     await capture('codex');
     page=1;
-    await click('.inbox-tools button[aria-label="刷新收件箱"]');
+    await fromMenu('.inbox-options button[aria-label="刷新收件箱"]');
     await click('[data-filter="attention"]');
     await wait('document.querySelector(".inbox-row")?.innerText.includes("等待审批")');
     await selectFirst();
     await wait('document.querySelector(".inbox-detail")?.innerText.includes("等待审批")');
     assert.equal(await js('document.querySelectorAll(".inbox-review-line button").length'),1,'live approvals cannot be dismissed');
-    await click('.inbox-codex button[aria-pressed]');
+    await fromMenu('.inbox-options button[aria-pressed]');
     await wait('document.querySelectorAll(".inbox-row").length===2');
     page=2;
-    await click('.inbox-tools button[aria-label="刷新收件箱"]');
+    await fromMenu('.inbox-options button[aria-label="刷新收件箱"]');
     await wait('!!document.querySelector(".inbox-connection-error[role=alert]")');
     assert.equal(await js('document.querySelectorAll(".inbox-row").length'),0,'do not retain stale data after account failure');
     await more();
@@ -333,7 +352,7 @@ async function main() {
     goals.updateTask(roots[2],g.id,t.id,{status:'completed'});
     goals.updateGoal(roots[2],g.id,{status:'completed'});
     const refresh = async () => {
-      await click('.inbox-tools button[aria-label="刷新收件箱"]');
+      await fromMenu('.inbox-options button[aria-label="刷新收件箱"]');
       await wait('!document.querySelector(".inbox-tools button:disabled")');
     };
     await refresh();
@@ -348,7 +367,7 @@ async function main() {
     await refresh();
     await wait('document.querySelector(".inbox-next")?.innerText.includes("原证据已失效")');
     await click('[data-filter="attention"]');
-    await click('[data-filter="review"]');
+    await pickStatus('review');
     assert.equal(await js('document.querySelectorAll(".inbox-row").length'),1);
     await selectFirst();
     await click('.inbox-evidence > summary');

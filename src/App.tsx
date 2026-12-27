@@ -202,7 +202,7 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (starting) return;
-      if (document.activeElement?.closest('.tool-dialog') || document.querySelector('dialog.execution-history[open],dialog.arch-changes[open]')) return;
+      if (document.activeElement?.closest('.tool-dialog') || document.querySelector('dialog.execution-history[open],dialog.arch-changes[open],dialog.branches-panel[open]')) return;
       if (useUiStore.getState().tutorialOpen || useUiStore.getState().appPage !== 'workbench') return;
       if (useUiStore.getState().settingsOpen || useUiStore.getState().modelManagerOpen) return;
       if (e.key === 'Escape' && useUiStore.getState().stageReplayOpen) {

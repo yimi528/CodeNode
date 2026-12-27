@@ -81,7 +81,6 @@ export default function TaskInbox({hidden}: {hidden:boolean}) {
   const panel = useRef<HTMLElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
-  const statsTrigger = useRef<HTMLButtonElement | null>(null);
   const searchButton = useRef<HTMLButtonElement>(null);
   const [selected, select] = useState('');
   const [read, setRead] = useState(new Set<string>());
@@ -150,7 +149,6 @@ export default function TaskInbox({hidden}: {hidden:boolean}) {
   const review = useInboxReview(active && current && !covered ? JSON.stringify([
     current.key,current.run?.runId,current.decision?.id,current.codex?.evidence?.startedAt,current.category,
   ]) : undefined);
-  const heading = filters.find(entry => entry.id === filter)!.label;
   const warnings = scope.flatMap(s => s.issues.map(issue => s.project.name + ' · ' + issue));
   if (codex.result?.ok && (!scoped || scope.some(s=>s.rows.some(row=>row.codex)))) {
     if (codex.result.limited) warnings.push('Codex 只显示最近 100 条会话。');
@@ -160,7 +158,7 @@ export default function TaskInbox({hidden}: {hidden:boolean}) {
     setFilter(kind); setProject(scope); select('');
     list.current?.scrollTo(0,0);
   };
-  const reset = () => { setSearching(false); setSearch(''); setCodexOnly(false); choose('all', ''); };
+  const reset = (onlyCodex = false) => { setSearching(false); setSearch(''); setCodexOnly(onlyCodex); choose('all', ''); };
   const replaceSnapshot = (data: ProjectInbox[]) => {
     // A replacement can reuse an export timestamp, project and row number.
     // Acknowledgements from the old file must not hide a different question.
@@ -191,8 +189,7 @@ export default function TaskInbox({hidden}: {hidden:boolean}) {
   const expanded = !!current;
   const busy = loading || codex.loading;
   const menuClose = () => menu.current?.hidePopover();
-  const showStats = (event:React.MouseEvent<HTMLButtonElement>) => {
-    statsTrigger.current = menu.current?.contains(event.currentTarget) ? menuButton.current : event.currentTarget;
+  const showStats = () => {
     menuClose();
     panel.current?.querySelector<HTMLDialogElement>('.inbox-statistics')?.showModal();
   };
@@ -226,7 +223,7 @@ export default function TaskInbox({hidden}: {hidden:boolean}) {
           <CanvasIcon name={item.icon}/><span>{item.label}</span>{item.count > 0 && <b>{item.count}</b>}
         </button>)}
       </nav>
-      {!!allSources.length && <>
+      {allSources.length > 1 && <>
         <div className="inbox-project-heading">项目</div>
         <nav className="inbox-projects" aria-label="按项目筛选">
           <button aria-pressed={!scoped} onClick={() => choose(filter,'')}>
@@ -243,19 +240,24 @@ export default function TaskInbox({hidden}: {hidden:boolean}) {
           })}
         </nav>
       </>}
-      <button className="inbox-stats-trigger" onClick={showStats}><CanvasIcon name="chart"/>工作统计</button>
     </aside>
 
     <main className="inbox-main" aria-label="任务清单">
       <div className="inbox-head">
         <header className="inbox-toolbar">
-          <h2 hidden={searching} title={scoped?.project.name}>{scoped?.project.name || (attention ? '待我处理' : heading)}</h2>
-          <label className="inbox-view-picker" hidden={searching}>
-            <select aria-label="筛选状态" value={attention ? 'attention' : filter} onChange={e=>choose(e.target.value as Filter)}>
-              {counts.slice(0,4).map(f=><option key={f.id} value={f.id}>{f.label}</option>)}
+          <label className="inbox-view-picker">
+            <select aria-label="筛选状态" value={filter} onChange={e=>choose(e.target.value as Filter)}>
+              {filters.map(f=><option key={f.id} value={f.id}>{f.label}</option>)}
             </select>
             <CanvasIcon name="chevron"/>
           </label>
+          {allSources.length > 1 && <label className="inbox-project-picker" hidden={searching}>
+            <select aria-label="筛选项目" value={scoped?.project.key || ''} onChange={e=>choose(filter,e.target.value)}>
+              <option value="">所有项目</option>
+              {allSources.map(s=><option key={s.project.key} value={s.project.key}>{projectLabel(s)}</option>)}
+            </select>
+            <CanvasIcon name="chevron"/>
+          </label>}
           <label className="inbox-search" hidden={!searching}>
             <CanvasIcon name="search"/>
             <input type="search" ref={input} placeholder="搜索任务、项目或文件" aria-label="搜索收件箱"
@@ -263,53 +265,33 @@ export default function TaskInbox({hidden}: {hidden:boolean}) {
             <button aria-label="退出搜索" title="退出搜索 (Esc)" onClick={clearSearch}><CanvasIcon name="close"/></button>
           </label>
           <div className="inbox-tools">
-            <div className="inbox-codex" hidden={searching}>
-              {codex.enabled ?
-                <button aria-pressed={codexOnly} onClick={()=>{setCodexOnly(!codexOnly);setSearch('');choose('all','');}}
-                  title={codexOnly ? '显示所有来源' : '仅显示本机 Codex 会话'}>
-                  <span className="inbox-presence" data-ok={codex.result?.ok}/>Codex
-                  {codexOnly && <CanvasIcon name="close"/>}
-                </button> :
-                <button onClick={()=>{codex.toggle(true); setSearch('');choose('all','');}}
-                  title="只读同步当前账号的会话标题、状态与活动证据，可随时断开" aria-label="连接本机 Codex">
-                  <CanvasIcon name="links"/>连接 Codex
-                </button>}
-            </div>
+            {codexOnly && !searching && <button className="inbox-source-reset" aria-label="显示所有来源"
+              onClick={()=>reset()}>Codex <CanvasIcon name="close"/></button>}
             <button hidden={searching} ref={searchButton} onClick={showSearch} aria-label="搜索任务" title="搜索任务 (⌘F)"><CanvasIcon name="search"/></button>
-            <button onClick={()=>{refresh(); if (codex.enabled) codex.refresh();}} disabled={busy}
-              aria-label="刷新收件箱" title={busy ? '正在更新' : updated ? '刷新 · 上次更新于 ' + timeLabel(updated) : '刷新'}>
-              <CanvasIcon name="refresh"/>
-            </button>
             <button ref={menuButton} className="inbox-more" aria-label="更多操作" title="更多操作" popoverTarget="inbox-options"><CanvasIcon name="more"/></button>
             <input hidden ref={picker} type="file" accept=".json,application/json" aria-label="外部任务快照" onChange={event=>{
               void importFile(event.currentTarget.files?.[0]);event.currentTarget.value='';
             }}/>
             <div className="inbox-options" id="inbox-options" ref={menu} popover="auto" aria-label="收件箱操作">
+              <button onClick={()=>{menuClose();refresh();if(codex.enabled)codex.refresh();}} disabled={busy}
+                aria-label="刷新收件箱" title={updated ? '更新于 ' + timeLabel(updated) : undefined}>
+                <CanvasIcon name="refresh"/>{busy ? '正在更新' : '刷新'}
+              </button>
+              <button className="inbox-stats-trigger" onClick={showStats}><CanvasIcon name="chart"/>工作统计</button>
               <button onClick={()=>{menuClose();picker.current?.click();}}><CanvasIcon name="import"/>导入快照</button>
-              <button onClick={showStats}><CanvasIcon name="chart"/>工作统计</button>
-              {codex.enabled && <button onClick={()=>{menuClose();codex.toggle(false);setCodexOnly(false);choose(filter,'');}}><CanvasIcon name="links"/>断开 Codex</button>}
-              <small>{updated ? '更新于 ' + timeLabel(updated) : '正在读取项目'}</small>
-              {codex.result?.ok && <small>Codex · {codex.result.rows.length} 条会话 · {timeLabel(codex.result.updatedAt)}</small>}
+              {codex.enabled ? <>
+                <button aria-pressed={codexOnly} onClick={()=>{menuClose();reset(!codexOnly);}}>
+                  <CanvasIcon name="list"/>{codexOnly ? '显示所有来源' : '只看 Codex'}
+                </button>
+                <button onClick={()=>{menuClose();codex.toggle(false);setCodexOnly(false);choose(filter,'');}}>
+                  <CanvasIcon name="links"/>断开 Codex</button>
+              </> : <button onClick={()=>{menuClose();codex.toggle(true);reset();}}
+                title="只读同步当前账号的会话标题、状态与活动证据，可随时断开" aria-label="连接本机 Codex">
+                <CanvasIcon name="links"/>连接 Codex（只读）
+              </button>}
             </div>
           </div>
         </header>
-        <div className="inbox-filter-line">
-          {attention && <nav className="inbox-tabs" aria-label="待处理类型">
-            {counts.filter(f=>needsAttention(f.id)).map(f=>
-              <button key={f.id} data-filter={f.id === 'attention' ? 'pending' : f.id}
-                aria-pressed={filter===f.id} onClick={()=>choose(f.id)}>
-                {f.id === 'attention' ? '全部' : f.id === 'blocked' ? '受阻' : f.label}
-                {f.count>0 && <span>{f.count}</span>}
-              </button>)}
-          </nav>}
-          {!!allSources.length && <label className="inbox-project-picker">
-            <select aria-label="筛选项目" value={scoped?.project.key || ''} onChange={e=>choose(filter,e.target.value)}>
-              <option value="">所有项目</option>
-              {allSources.map(s=><option key={s.project.key} value={s.project.key}>{projectLabel(s)}</option>)}
-            </select>
-            <CanvasIcon name="chevron"/>
-          </label>}
-        </div>
         {codex.result && !codex.result.ok && <p className="inbox-connection-error" role="alert">{codex.result.error}</p>}
         {!!external.length && <div className="inbox-banner">
           <span>{external.reduce((n,s)=>n+s.rows.length,0)} 项快照 · 仅本窗口</span>
@@ -351,9 +333,9 @@ export default function TaskInbox({hidden}: {hidden:boolean}) {
           <CanvasIcon name={search ? 'search' : 'inbox'}/>
           <h3>{busy ? '正在读取项目…' : search ? '没有匹配的任务' : warnings.length ? '可读记录中暂无匹配项' :
             filter === 'attention' ? '暂无待处理事项' : '这里还没有任务'}</h3>
-          {!busy && (scoped || search || allSources.some(s=>s.rows.length)) && <button onClick={reset}>查看全部任务</button>}
+          {!busy && (scoped || search || allSources.some(s=>s.rows.length)) && <button onClick={()=>reset()}>查看全部任务</button>}
           {!busy && !search && !allSources.some(s=>s.rows.length) && <p>
-            {codexOnly ? '当前账号没有可见的本机会话。' : '打开项目、连接 Codex，或从更多操作导入外部快照。'}</p>}
+            {codexOnly ? '当前账号没有可见的本机会话。' : '打开项目后，任务会自动出现在这里。'}</p>}
         </div>}
       </div>
     </main>
@@ -366,7 +348,7 @@ export default function TaskInbox({hidden}: {hidden:boolean}) {
           return next;
         })}/>
     </div>}
-    <Statistics sources={scope} review={review} visible={!hidden && !covered} onClose={()=>statsTrigger.current?.focus()}/>
+    <Statistics sources={scope} review={review} visible={!hidden && !covered} onClose={()=>menuButton.current?.focus()}/>
   </section>;
 }
 

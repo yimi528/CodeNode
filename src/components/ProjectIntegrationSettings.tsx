@@ -34,11 +34,10 @@ function ProjectIntegrations({ root }: { root: string }) {
     <header className="project-settings-heading">
       <p>{root.split(/[/\\]/).filter(Boolean).pop() || root}</p>
     </header>
-    <h3>工具集成</h3>
     <div className="project-integration-row">
       <div>
         <strong>Trellis</strong>
-        <p>{connected ? '当前项目已接入 Trellis。' : '使用 Trellis 管理项目任务和开发规范。'}</p>
+        {connected && <p>已接入</p>}
       </div>
       {connected ? (
         <button onClick={() => useUiStore.getState().setAppPage('tasks')}>查看任务</button>

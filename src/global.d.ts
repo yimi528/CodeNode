@@ -1,4 +1,13 @@
-interface BranchContextDto {legacySessions?:unknown[];messages:import('./types').SessionMsg[];graph:import('./types').Graph;sessions?:Record<string,import('./types').SessionCanvas>;order?:string[];activeId?:string|null;label?:string;projectFile?:string|null}
+type BranchContextDto = import('./lib/conversationThreads').ThreadSnapshot & {
+  legacySessions?: unknown[];
+  messages: import('./types').SessionMsg[];
+  graph: import('./types').Graph;
+  sessions?: Record<string, import('./types').SessionCanvas>;
+  order?: string[];
+  activeId?: string | null;
+  label?: string;
+  projectFile?: string | null;
+};
 interface BranchCheckpointDto {id:string;label:string;commit:string;tree:string;createdAt:string;context:BranchContextDto}
 interface BranchItemDto {id:string;name:string;path:string;branch:string;status:string;checkpointId:string;available?:boolean;validation?:string}
 interface BranchWorkspaceDto {owner:string;activeId:string;checkpoints:BranchCheckpointDto[];branches:BranchItemDto[];contexts:Record<string,BranchContextDto>}

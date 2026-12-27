@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useProjectStore } from '../store/projectStore';
 import { useSessionStore } from '../store/sessionStore';
 import { useUiStore } from '../store/uiStore';
@@ -9,6 +9,8 @@ import { useSending } from '../lib/useSending';
 import { createConversation, showConversation } from '../lib/createConversation';
 import { conversationTitle } from '../lib/conversationThreads';
 import { useProjectList } from './ProjectListProvider';
+
+const BranchPanel = lazy(() => import('./BranchPanel'));
 
 function ProjectChats() {
   const sending = useSending();
@@ -63,6 +65,7 @@ export default function ProjectNavigation() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [branchesOpen, setBranchesOpen] = useState(false);
   const { projects, changeMeta } = useProjectList();
   useEffect(() => {
     const dismiss = (event: Event) => document.querySelectorAll<HTMLDetailsElement>('.project-row-menu[open]').forEach(menu => { if (event instanceof KeyboardEvent ? event.key === 'Escape' : !menu.contains(event.target as Node)) menu.open = false; });
@@ -92,7 +95,7 @@ export default function ProjectNavigation() {
     useUiStore.setState({...(window.innerWidth<=600?{navigationOpen:false}:{})});
   };
   if (!open || appPage !== 'workbench') return null;
-  return <aside ref={panel} className="project-navigation" aria-label="项目列表" style={{'--navigation-width':width+'px'} as CSSProperties}>
+  return <><aside ref={panel} className="project-navigation" aria-label="项目列表" style={{'--navigation-width':width+'px'} as CSSProperties}>
     <div className="navigation-resize" role="separator" aria-label="调整项目栏宽度" aria-orientation="vertical" aria-valuemin={180} aria-valuemax={400} aria-valuenow={width} tabIndex={0} onPointerDown={startResize} onDoubleClick={()=>setWidth(216)} onKeyDown={event => { if(event.key==='ArrowLeft'||event.key==='ArrowRight') { event.preventDefault(); setWidth(width+(event.key==='ArrowRight'?16:-16)); } }} />
     <div className="project-nav-head"><strong>CodeNode</strong></div>
     <div className="project-chat-actions">
@@ -131,6 +134,9 @@ export default function ProjectNavigation() {
             <details className="project-row-menu"><summary aria-label={`${name} 项目菜单`} title="更多项目操作"><CanvasIcon name="more" /></summary><div onClick={event => event.currentTarget.parentElement?.removeAttribute('open')}>
               <button onClick={() => changeMeta(key, { pinned: !pinned })}>{pinned ? '取消置顶' : '置顶'}</button>
               <button onClick={() => setRenaming(key)}>重命名</button>
+              {current && <button type="button" className="branch-panel-trigger" aria-haspopup="dialog"
+                disabled={busy || sending || streaming} title="保存检查点，比较和采用不同代码方案"
+                onClick={() => setBranchesOpen(true)}>代码方案</button>}
               <button disabled={busy || (current && (sending || streaming))} onClick={() => void removeSidebarProject(project)}>从侧栏移除</button>
             </div></details>
           </div>
@@ -141,5 +147,12 @@ export default function ProjectNavigation() {
       {booted && !projects.length && <p className="project-nav-empty">还没有项目</p>}
     </div>
 {(error || projectError) && <div className="project-nav-error" role="alert">{error || projectError}</div>}
-  </aside>;
+  </aside>
+  {/* 切换工作树会替换项目行，方案面板需在行外保留。 */}
+  {branchesOpen && root && <Suspense fallback={null}>
+    <BranchPanel close={() => {
+      setBranchesOpen(false);
+      panel.current?.querySelector<HTMLElement>('.project-group-name[aria-current="page"] + .project-row-menu summary')?.focus();
+    }} />
+  </Suspense>}</>;
 }

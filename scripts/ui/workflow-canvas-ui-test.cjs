@@ -351,7 +351,7 @@ app.whenReady().then(async () => {
     await js(`window.__codenodeUi.setState({navigationOpen:true})`);
     await click('.project-row-menu summary');
     assert.deepEqual(await js(`[...document.querySelectorAll('.project-row-menu[open] button')].map(b=>b.textContent)`),
-      ['置顶','重命名','从侧栏移除']);
+      ['置顶','重命名','代码方案','从侧栏移除']);
     for (const tab of ['terminal','checkpoints']) {
       const action = Menu.getApplicationMenu().getMenuItemById(tab);
       action.click(action, win);
