@@ -2,19 +2,19 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-CodeNode is a desktop workbench where a coding agent can search your local repository, edit files and run tests. Follow a task on the canvas, then review the diff and test output before accepting the change.
+**CodeNode is a desktop coding workspace built around a workflow canvas.** Work with a coding agent in your local repository, turn a fix into a graph of dependent tasks and inspect the edits and test results behind each run.
 
 ![Code review workflow with three parallel checks between a shared start and report](docs/screenshots/code-review-workbench.png)
 
-*The review starts on the left, splits into implementation, test and edge-case checks, then rejoins at the report. Captured in CodeNode on November 28, 2026.* [Open the example workflow](docs/examples/code-review.cnode)
+*Code review workflow, captured December 30, 2026. The three branches check implementation, test coverage and edge cases before joining in a single report.* [Open the example project](docs/examples/code-review.cnode)
 
 ## Why use CodeNode?
 
-Suppose a user reports that a saved project will no longer open after a restart. A fix could touch both the save and load paths. You need to know where the investigation stands, which files changed and whether anyone actually tested reopening the project.
+A user reports that a saved project opens normally until the app restarts. Verifying the fix means connecting three things — where the app saved the file, how it found the file at startup and what the regression test actually exercised.
 
-- **Follow progress.** The canvas shows which steps depend on others. The goal overview lists blockers and requests for review.
-- **Check the work.** Expand the diff and tool results in chat to inspect the exact edits and see which scenario the tests exercised.
-- **Resume interrupted work.** Open the workflow runs panel to inspect the recovery plan. Confirmed writes can be skipped, and operations with uncertain outcomes are listed for review.
+- **Trace the failure on the canvas.** Follow the save and load paths in separate tasks, then use both findings to reproduce the bug. The agent can ask in chat which sample to try first.
+- **Verify the fix in the run history.** Inspect the patch and command output to see whether the test actually restarted the app. Reopen the conversation to revisit the recorded evidence.
+- **Resume work from the inbox.** Find questions, failed runs and tasks awaiting review across projects. After an interruption, check the recovery plan for writes that may already have taken effect.
 
 ## Quickstart
 
@@ -35,7 +35,7 @@ npm run dev
 
 4. **Check the answer.** Open [CanvasActions.tsx](src/components/CanvasActions.tsx) and find `label="适应画布"`. Its click handler calls `fitView({ padding: 0.2 })`. Compare the path and arguments with the agent’s answer to finish your first source check.
 
-For a fix that spans files, use `/plan <task description>` to break it into steps and follow their dependencies on the canvas. Review the diff and test output when the run finishes. To track work across runs, record the goal and acceptance criteria in Project Goals. [Canvas and goals](docs/canvas-and-goals.md)
+For a change spanning several files, start with `/plan <task description>`. The built-in planner creates editable steps and dependencies on the canvas. Review them before clicking **连续执行** (run continuously). For work spanning multiple runs, record acceptance criteria in Project Goals. [Canvas and goals](docs/canvas-and-goals.md)
 
 ### Following a fix
 
@@ -48,20 +48,26 @@ flowchart TD
     D -->|Meets expectations| E[Accept the change]
 ```
 
-For the reopening bug, check that the recorded test actually saved and reopened a project.
+For the reopening bug, look for the point where the test restarts the app. A passing test that saves and loads in the same process leaves startup recovery untested. [Inspecting run history (Chinese)](docs/task-delivery.zh-CN.md)
 
 <details>
 <summary>See a plan in progress</summary>
 
-![Plan nodes showing step status beside an agent question in the conversation panel](docs/screenshots/plan-main-20261127.png)
+![Plan nodes showing step status beside an agent question in the conversation panel](docs/screenshots/plan-main-20261230.png)
 
-In this UI regression example, the canvas shows completed, active and pending steps. The agent asks which part to verify first in the panel on the right.
+The agent has found the save entry point and is checking startup recovery. In chat, it asks whether to test a project saved by the current version or an older one first.
 
 </details>
 
-![Goal overview with an item awaiting review and task counts for each goal](docs/screenshots/goals-main-20261127.png)
+![Project Goals with an expanded attention item and progress for two goals](docs/screenshots/goals-main-20261230.png)
 
-*The current goal overview with sample data from the UI regression suite. The attention list identifies a task to review, and each card shows progress toward its goal.*
+*Project Goals. A change to the task or its acceptance criteria in another session paused execution for review. The two goals show 2 of 4 and 4 of 4 tasks complete.*
+
+![Cross-project inbox with decisions, questions, failed runs and work awaiting review](docs/screenshots/inbox-main-20261230.png)
+
+*Cross-project inbox. Filter by project on the left to see what needs attention. The optional read-only connection to local Codex shows session status and activity for the current account. To run tasks with Codex, [configure it as a backend](docs/backends.md).*
+
+The plan, goals and inbox screenshots were captured in CodeNode 0.13.0 on December 30, 2026 using isolated sample data.
 
 ## Architecture
 
@@ -120,7 +126,7 @@ sequenceDiagram
 | November 1, 2026, scripted model responses with real tools and file operations | 14 scenarios run three times each, 42/42 passed | Exercises framework behavior including edits, recovery, cancellation and budgets. |
 | November 2, 2026, frozen source with live `deepseek-chat` | 11 tasks run three times each, 32/33 passed the assertions in use. The overall gate failed. | Review found that the grader accepted an incorrect word count. The pass count measures that grader’s decisions and cannot establish answer accuracy. |
 
-**A repair you can reproduce.** On November 27, 2026 we reran `edit-then-run-tests` on the merged version. The sample project’s addition function used subtraction. In each trial CodeNode read the implementation, edited only `pkg/math.cjs` and ran the existing tests. A separate grader compared the workspace before and after the edit, then reran assertions including `add(2, 3) === 5`. All three fresh workspaces passed with the test file intact. Model decisions in this case were scripted. [Task and grading criteria](scripts/eval/agent-eval-tasks.cjs)
+**A repair you can reproduce.** On December 30, 2026 we reran `edit-then-run-tests` on this checkout. The sample project’s addition function used subtraction. In each trial CodeNode read the implementation, edited only `pkg/math.cjs` and ran the existing tests. A separate grader compared the workspace before and after the edit, then reran assertions including `add(2, 3) === 5`. All three fresh workspaces passed with the test file intact. Model decisions in this case were scripted. [Task and grading criteria](scripts/eval/agent-eval-tasks.cjs)
 
 To reproduce this case, run the following command.
 
