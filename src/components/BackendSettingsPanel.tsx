@@ -1,3 +1,4 @@
+import SettingsTabs from './SettingsTabs';
 import './BackendDiagnostics.css';
 import { useEffect, useState } from 'react';
 import backendConfig from '../../config/agent.backends.json';
@@ -8,7 +9,17 @@ import { useSessionStore } from '../store/sessionStore';
 const backendArgs = backendConfig.defaultArgs as Partial<Record<AgentBackendSettings['backend'], string[]>>;
 const backendCommands = backendConfig.commands as Record<AgentBackendSettings['backend'], string>;
 
+function sessionOptions(text: string): Record<string, unknown> | null {
+  try {
+    const value = JSON.parse(text);
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    if (value.codeNodeTools != null && typeof value.codeNodeTools !== 'boolean') return null;
+    return value;
+  } catch { return null; }
+}
+
 export default function BackendSettingsPanel() {
+  const [tab, setTab] = useState('连接');
   const root = useProjectStore(s => s.root);
   const streaming = useSessionStore(s => s.streaming);
   const [settings, setSettings] = useState(backendConfig.defaults as AgentBackendSettings);
@@ -87,32 +98,60 @@ export default function BackendSettingsPanel() {
     } catch (error) { setMessage(String(error)); } finally { setBusy(false); }
   };
   const disabled = busy || streaming;
+  const current = settings.backend === 'builtin' ? '连接' : tab;
+  const options = isAcp ? sessionOptions(acpText) : null;
+  const invalid = isAcp && !options;
+  const chooseTools = (value: string) => {
+    if (!options) return;
+    const next = { ...options };
+    if (value === 'default') delete next.codeNodeTools;
+    else next.codeNodeTools = value === 'on';
+    setAcpText(JSON.stringify(next, null, 2));
+    setMessage('');
+  };
   return <div className="agent-execution-settings backend-settings-panel" data-testid="backend-settings">
-    <h3>Agent 后端</h3>
-    <label className="settings-row"><span>配置范围</span><select aria-label="后端配置范围" value={scope} disabled={disabled} onChange={e => setScope(e.target.value as 'machine' | 'project')}><option value="machine">本机默认</option><option value="project" disabled={!root}>当前项目覆盖</option></select></label>
-    <label className="settings-row"><span>执行后端</span><select aria-label="执行后端" value={settings.backend} disabled={disabled} onChange={e => { const backend=e.target.value as AgentBackendSettings['backend']; setDiagnostics(null); setSettings(s=>({...s,backend,executable:backendCommands[backend]||'',args:backendArgs[backend]||[]})); setArgsText(JSON.stringify(backendArgs[backend]||[],null,2)); }}>{backendConfig.backends.map(backend => <option value={backend} key={backend}>{backendConfig.labels[backend as keyof typeof backendConfig.labels]}</option>)}</select></label>
-    {settings.backend !== 'builtin' && <>
-      <label className="settings-row"><span>启动命令或可执行文件</span><input aria-label="后端启动命令" value={settings.executable} disabled={disabled} onChange={e => {setDiagnostics(null);setSettings(s => ({ ...s, executable: e.target.value }));}} /></label>
-      {settings.backend === 'minimax' && <p className="settings-scope">即使已安装 MiniMax Code 桌面版，也需要 CLI 提供的 <code>mcode acp</code>。可在终端运行 <code>mcode --version</code> 检查安装情况。如果终端能找到命令，可在上方填写 <code>mcode</code> 的绝对路径。</p>}
-      {<label className="settings-row"><span>启动参数（JSON 数组）</span><textarea aria-label="后端启动参数" value={argsText} disabled={disabled} rows={3} onChange={e => setArgsText(e.target.value)} /></label>}
+    {settings.backend !== 'builtin' &&
+      <SettingsTabs label="连接分类" value={current} onChange={setTab} items={external ? ['连接','会话','参数'] : ['连接','参数']} />}
+    <div hidden={current !== '连接'}>
+      <label className="settings-row"><span>执行后端</span><select aria-label="执行后端" value={settings.backend} disabled={disabled} onChange={e => { const backend=e.target.value as AgentBackendSettings['backend']; setDiagnostics(null); setAgentInfo(null); setMessage(''); setSettings(s=>({...s,backend,executable:backendCommands[backend]||'',args:backendArgs[backend]||[]})); setArgsText(JSON.stringify(backendArgs[backend]||[],null,2)); }}>{backendConfig.backends.map(backend => <option value={backend} key={backend}>{backendConfig.labels[backend as keyof typeof backendConfig.labels]}</option>)}</select></label>
+      <label className="settings-row"><span>配置范围</span><select aria-label="后端配置范围" value={scope} disabled={disabled} onChange={e => setScope(e.target.value as 'machine' | 'project')}><option value="machine">本机默认</option><option value="project" disabled={!root}>当前项目覆盖</option></select></label>
+      {external && <label className="settings-row"><span>{permissionLabel}</span><select aria-label={permissionLabel} value={settings.sandbox} disabled={disabled} onChange={e => setSettings(s => ({ ...s, sandbox: e.target.value as AgentBackendSettings['sandbox'] }))}><option value="read-only">只读／拒绝扩权请求</option><option value="workspace-write">允许项目修改</option></select></label>}
+      {external && <p className="settings-scope">外部 Agent 使用本机登录，可能产生费用。权限请求策略不能代替系统隔离。</p>}
+    </div>
+    {permissionEnforcement === 'unavailable' && <p className="settings-scope backend-permission-warning" role="note">该 Agent 不实现协议权限请求，无法提供逐次审批。CodeNode 仅在连接检查显示文件系统隔离已生效时提供外层写入边界；隔离降级时只应在可信项目中使用。</p>}
+    {settings.backend !== 'builtin' && <div hidden={current !== '参数'}>
+      <label className="settings-row"><span>启动命令</span><input aria-label="后端启动命令" value={settings.executable} disabled={disabled} onChange={e => {setDiagnostics(null);setSettings(s => ({ ...s, executable: e.target.value }));}} /></label>
+      {settings.backend === 'minimax' && <p className="settings-scope">需要 MiniMax CLI。可填写 <code>mcode</code> 的完整路径。</p>}
+      <label className="settings-row"><span>启动参数（JSON 数组）</span><textarea aria-label="后端启动参数" value={argsText} disabled={disabled} rows={3} onChange={e => setArgsText(e.target.value)} /></label>
+      {isAcp && <label className="settings-row"><span>会话参数（JSON）</span><textarea aria-label="ACP 会话配置" rows={4} value={acpText} disabled={disabled} onChange={e => setAcpText(e.target.value)} /></label>}
       {settings.backend==='deepseek-harness' && <label className="settings-row"><span>Harness home（留空跟随 Agent）</span><input aria-label="Harness home" value={settings.home} disabled={disabled} onChange={e=>setSettings(s=>({...s,home:e.target.value}))}/></label>}
-      {external && <label className="settings-row"><span>{permissionLabel}</span><select aria-label={permissionLabel} value={settings.sandbox} disabled={disabled} onChange={e => setSettings(s => ({ ...s, sandbox: e.target.value as AgentBackendSettings['sandbox'] }))}><option value="read-only">只读／拒绝扩权请求</option><option value="workspace-write">允许项目修改／逐次审批</option></select></label>}
-      {permissionEnforcement === 'unavailable' && <p className="settings-scope backend-permission-warning" role="note">该 Agent 不实现协议权限请求，无法提供逐次审批。CodeNode 仅在连接检查显示文件系统隔离已生效时提供外层写入边界；隔离降级时只应在可信项目中使用。</p>}
+    </div>}
+    {external && <div hidden={current !== '会话'}>
       {isMsp && <>
-        <label className="settings-row"><span>MSP 模型（留空跟随 Muse）</span><input aria-label="MSP 模型" value={settings.model} disabled={disabled} onChange={e => setSettings(s => ({ ...s, model: e.target.value }))} /></label>
-        <p className="settings-scope">Muse Code 通过 Muse Session Protocol（MSP）接入：CodeNode 启动 <code>muse serve</code> 子进程，把执行项、权限请求、补充输入、取消和最终消息映射到统一后端契约。Muse 的会话编号不跨重启保存，也不注入 CodeNode 工具；工作区改动保留在所选项目中，由 CodeNode 独立核对文件差异。</p>
+        <label className="settings-row"><span>模型</span><input aria-label="MSP 模型" placeholder="跟随 Muse" value={settings.model} disabled={disabled} onChange={e => setSettings(s => ({ ...s, model: e.target.value }))} /></label>
+        <p className="settings-scope">Muse 会话仅用于本轮，不接入 CodeNode 工具。</p>
       </>}
       {isAcp && <>
-        <label className="settings-row"><span>ACP 模型（留空跟随 Agent）</span><input aria-label="ACP 模型" value={settings.model} disabled={disabled} onChange={e => setSettings(s => ({ ...s, model: e.target.value }))} /></label>
-        <label className="settings-row"><span>ACP 会话配置（JSON）</span><textarea aria-label="ACP 会话配置" rows={6} value={acpText} disabled={disabled} onChange={e => setAcpText(e.target.value)} /></label>
-        <div className="settings-row"><button disabled={disabled} onClick={() => { try { const value = JSON.parse(acpText); setAcpText(JSON.stringify({ ...value, codeNodeTools: value.codeNodeTools !== true }, null, 2)); } catch { setMessage('请先修正 ACP 配置 JSON'); } }}>切换 CodeNode 工具接入</button></div>
-        <p className="settings-scope">authMethodId：认证方式；modeId：模式；configValues：Agent 配置项与值；mcpServers：额外工具服务器；codeNodeTools：是否接入 CodeNode 工具。配置会随本机或项目设置保存，下一轮执行前校验 Agent 能力。需要交互终端的登录方式请在 Agent 自身终端完成。</p>
-        <div className="settings-row"><button disabled={disabled} onClick={() => void control('inspect')}>读取 ACP 可选项</button><button disabled={disabled} onClick={() => void control('authenticate')}>执行 ACP 认证</button></div>
+        <label className="settings-row"><span>模型</span><input aria-label="ACP 模型" placeholder="跟随 Agent" value={settings.model} disabled={disabled} onChange={e => setSettings(s => ({ ...s, model: e.target.value }))} /></label>
+        <label className="settings-row"><span>CodeNode 工具</span>
+          <select aria-label="CodeNode 工具接入" disabled={disabled || invalid}
+            value={options?.codeNodeTools == null ? 'default' : options.codeNodeTools ? 'on' : 'off'}
+            onChange={event => chooseTools(event.target.value)}>
+            <option value="default">跟随后端默认</option>
+            <option value="on">接入可用工具</option>
+            <option value="off">不接入</option>
+          </select>
+        </label>
+        <div className="settings-row"><button disabled={disabled || invalid} onClick={() => void control('inspect')}>读取选项</button><button disabled={disabled || invalid} onClick={() => void control('authenticate')}>认证</button></div>
         {agentInfo && <details><summary>Agent 提供的可选项</summary><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify({ authMethods: agentInfo.authMethods, modes: agentInfo.modes, models: agentInfo.models, configOptions: agentInfo.configOptions }, null, 2)}</pre></details>}
       </>}
-      <p className="settings-scope">所有外部 Agent 统一接入：支持 ACP 的走 ACP stdio，Muse Code 走 MSP。Codex 使用已安装的 codex-acp 适配器；Claude Code 使用 claude-agent-acp（旧名 claude-code-acp）；Qwen Code、Qoder、MiniMax Code、Kimi Code、CodeBuddy、Hermes、OpenCode、OpenClaw 使用各自的原生 ACP 入口；DeepSeek 使用 dsh --profile acp；自定义 ACP 可填写现有命令和参数。登录、模型默认值和原生工具由 Agent 自身管理，不自动下载。只读策略拒绝权限扩权请求，写入策略逐次询问；权限请求不是操作系统沙箱，不声明权限请求的 Agent 无法被约束。外部费用可能未知，CodeNode 会独立核对文件差异与验收结果。</p>
-    </>}
-    <div className="settings-row"><button onClick={() => void save()} disabled={disabled || scope === 'project' && !root}>保存后端</button><button onClick={() => void check()} disabled={disabled}>检测当前配置</button>{root && <button onClick={() => void save(true)} disabled={disabled}>项目跟随本机默认</button>}</div>
+    </div>}
+    {invalid && <p role="alert" className="settings-scope">请在「参数」中检查会话 JSON。工具接入只支持布尔值。</p>}
+    <div className="settings-row">
+      {root && scope === 'project' && current === '连接' && <button onClick={() => void save(true)} disabled={disabled}>项目跟随本机默认</button>}
+      {current !== '会话' && <button onClick={() => void check()} disabled={disabled || invalid}>检测当前配置</button>}
+      <button onClick={() => void save()} disabled={disabled || invalid || scope === 'project' && !root}>保存后端</button>
+    </div>
     {diagnostics && <section className="backend-diagnostics" aria-label="后端诊断"><strong>{diagnostics.label}</strong><p>{diagnostics.error}</p>{diagnostics.fixes.map(fix=><p key={fix}>{fix}</p>)}{diagnostics.isolation&&<p>文件隔离：{diagnostics.isolation.filesystemIsolation?'已生效':'未提供'} · 进程隔离：{diagnostics.isolation.processIsolation?'已生效':'未提供'}</p>}{diagnostics.evidence&&<p>历史验证：{diagnostics.evidence.date} · {diagnostics.evidence.platform} · {diagnostics.evidence.version} · {diagnostics.evidence.coverage.join('、')}。待验证：{diagnostics.evidence.incomplete.join('、')}。</p>}<small>连接检查不证明真实任务、权限拒绝或取消恢复通过。外部后端仍属实验性能力。</small></section>}
     {message && <p className="settings-scope" role="status">{message}</p>}
   </div>;

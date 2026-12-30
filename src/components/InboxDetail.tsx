@@ -289,7 +289,7 @@ export default function InboxDetail({row,back,confirm,notice,toggleRead,read,nav
             <button onClick={toggleRead} title="仅影响当前窗口的提醒">{read ? '放回提醒' : '收起提醒'}</button>}
         </div>
       </div>
-      <details className="inbox-next inbox-disclosure" aria-label="交接摘要">
+      <details name="inbox-detail" className="inbox-next inbox-disclosure" aria-label="交接摘要">
         <summary>交接摘要<CanvasIcon name="chevron"/></summary>
         <dl>{prompts.map((label,index)=><div key={label}><dt>{label}</dt><dd>{summary.values[index]}</dd></div>)}</dl>
         {row.codex?.evidence && <button className="inbox-excerpt" disabled={busy} onClick={()=>void showProgress()}
@@ -297,7 +297,7 @@ export default function InboxDetail({row,back,confirm,notice,toggleRead,read,nav
           {excerpt ? '移除摘录' : busy ? '正在核对…' : '附上本轮公开进展摘录'}</button>}
         {error && <p role="status">{error}</p>}
       </details>
-      <details className="inbox-evidence inbox-disclosure">
+      <details name="inbox-detail" className="inbox-evidence inbox-disclosure">
         <summary>证据与验收
           {coverage && <small>{coverage.valid} / {coverage.total} 项有效</small>}
           <CanvasIcon name="chevron"/>

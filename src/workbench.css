@@ -987,15 +987,6 @@
     border-color: transparent; border-left-color: var(--glass-edge); border-radius: 0;
   }
 }
-.settings-disclosure { margin: 0; border-bottom: 1px solid var(--glass-border); }
-.settings-disclosure > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 13px 0; font-size: 13px; list-style: none; }
-.settings-disclosure > summary::-webkit-details-marker { display: none; }
-.settings-disclosure > summary::after { content: ""; width: 6px; height: 6px; flex: none; border: solid var(--glass-muted); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); margin: 0 4px 0 auto; }
-.settings-disclosure[open] > summary::after { transform: rotate(45deg); }
-.settings-disclosure > summary small { float: right; color: var(--glass-muted); font-size: 12px; }
-.settings-disclosure[open] > :not(summary) { margin-inline: 8px; }
-.global-settings .cost-settings > h3 { margin-top: 22px; }
-.cost-settings .settings-row > small { color: var(--glass-muted); }
 .global-settings .settings-row input[type="checkbox"] {
   appearance: none; flex: none; width: 32px; height: 18px; border-radius: 12px; margin: 0; border: 0; padding: 0;
   background: var(--glass-muted); position: relative; cursor: pointer;

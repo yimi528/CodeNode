@@ -14,9 +14,11 @@ At the top of the chat panel, pick the executor under **Chat / Agent name**.
 - The menu is for switching only (no duplicate connection settings) and marks the current agent with a checkmark.
 - A greyed-out entry shows which local command is missing or needs configuring. The menu checks whether CodeNode can find the command. Use **Check current configuration** in settings to test the protocol connection.
 - A quick switch with a project open saves the choice for that project; without a project it saves the machine default.
-- Each agent remembers its own connection configuration and restores the existing command, arguments, model and ACP settings when you switch back. Advanced settings can change the configuration scope, and a project can follow the machine settings.
+- Each agent remembers its own connection configuration and restores the existing command, arguments, model and ACP settings when you switch back. In **连接**, choose the machine default or a project override.
 
-Connection paths, arguments, authentication and MCP are configured in **Settings → Models and execution → Advanced settings → Agent connection**.
+Open **Settings → 模型与执行 → Agent 连接** to choose a backend. Use **会话** for model selection. ACP backends also offer tool access and authentication there. **参数** contains the external launch command, its arguments and the ACP session JSON.
+
+Open **模型与执行 → 执行与预算** for policy, scheduling, role models and budgets. Edit one role at a time. Budgets inherit parent limits by default. Select **自定义** to edit the limits.
 
 **Already have the MiniMax Code desktop app?** CodeNode starts a separate process with `mcode acp`. Run `mcode --version` in a terminal to check for the CLI. If the command is missing, follow the [official CLI installation guide](https://github.com/MiniMax-AI/minimax-code/blob/main/docs/installation.md). If it works in the terminal but the menu still reports a missing command, choose MiniMax Code in Agent connection settings, enter the absolute path to `mcode` as the executable and `["acp"]` as the arguments. Check the configuration, then save it.
 

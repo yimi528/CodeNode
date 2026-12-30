@@ -105,13 +105,35 @@ function workspaceSessionSettings(backend, session) {
   return session.sandbox === sandbox ? session : { ...session, sandbox };
 }
 
+// A display hint only. Setting adapterSettings.model would pin a following session.
+function hermesDefaultModel(settings) {
+  if (settings.backend !== 'hermes' || settings.model ||
+      path.basename(settings.executable || 'hermes') !== config.commands.hermes ||
+      settings.args?.some(arg => arg !== 'acp')) return undefined;
+  try {
+    const home = process.env.HERMES_HOME || path.join(require('node:os').homedir(), '.hermes');
+    const file = path.join(home, 'config.yaml');
+    const stat = fs.statSync(file);
+    if (!stat.isFile() || stat.size > 1024 * 1024) return undefined;
+    const yaml = require('js-yaml');
+    const { model } = yaml.load(fs.readFileSync(file, 'utf8'), { schema: yaml.FAILSAFE_SCHEMA });
+    const name = typeof model === 'string' ? model : model?.default;
+    if (typeof name === 'string' && /^[\w./:@+-]{1,200}$/.test(name)) return name;
+  } catch { /* Missing or invalid CLI configuration is not a connection error. */ }
+}
+
 function readForSession(root, userData, sessionId, conversationId) {
   const backend = read(root, userData);
   const binding = conversationBinding(root, conversationId || sessionId);
   const prior = root && sessionId
     ? require('./runExternal.cjs').previousSession(root, String(sessionId), { conversationId, epoch: binding?.epoch })
     : null;
-  return { ...backend, sessionSettings: workspaceSessionSettings(backend, prior?.session?.adapterSettings || binding?.settings) };
+  const sessionSettings = workspaceSessionSettings(backend, prior?.session?.adapterSettings || binding?.settings);
+  const current = sessionSettings || backend.settings;
+  const sessionModel = prior?.session?.model;
+  return { ...backend, sessionSettings,
+    reportedModel: typeof sessionModel === 'string' ? sessionModel : undefined,
+    defaultModel: !sessionModel ? hermesDefaultModel(current) : undefined };
 }
 
 function applyComposerOverrides(current, overrides) {

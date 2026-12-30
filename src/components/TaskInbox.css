@@ -71,7 +71,7 @@
   --inset: max(var(--gutter), (100% - 990px) / 2);
   padding-inline: var(--inset); min-width: 0;
 }
-.inbox-head { padding-top: clamp(36px, 6.8vh, 72px); flex: none; }
+.inbox-head { padding-top: 26px; flex: none; }
 .inbox-toolbar, .inbox-tools, .inbox-search, .inbox-banner, .inbox-reader-tools,
 .inbox-review-line, .inbox-actions-wrap, .inbox-actions, .inbox-origin, .inbox-fact, .inbox-files > div {
   display: flex; align-items: center;
@@ -103,14 +103,37 @@
 }
 .task-inbox .inbox-options button { width: 100%; justify-content: flex-start; font-size: 13px; padding: 0 11px; gap: 9px; }
 .inbox-options svg { width: 16px; height: 16px; }
-.inbox-view-picker, .inbox-project-picker { position: relative; min-width: 0; align-items: center; }
-.inbox-view-picker { display: flex; flex: none; font-size: 24px; font-weight: 600; letter-spacing: -.025em; }
+.inbox-view-picker, .inbox-project-picker { position: relative; min-width: 0; align-items: center; margin-left: -8px; }
+.inbox-view-picker { display: flex; flex: none; font-size: 20px; line-height: 28px; font-weight: 600; }
 .inbox-project-picker { display: var(--picker-display, none); max-width: 32%; font-size: 13px; color: var(--muted); }
 .task-inbox :is(.inbox-view-picker, .inbox-project-picker) select {
-  appearance: none; field-sizing: content; min-width: 0; max-width: 100%; padding: 3px 21px 3px 0;
-  cursor: pointer; text-overflow: ellipsis;
+  appearance: base-select; field-sizing: content; min-width: 0; max-width: 100%; padding: 3px 26px 3px 8px;
+  cursor: pointer; white-space: nowrap; text-overflow: ellipsis;
 }
-.inbox-view-picker svg, .inbox-project-picker svg { position: absolute; right: 0; width: 15px; transform: rotate(90deg); pointer-events: none; }
+.inbox-toolbar select::picker-icon { display: none; }
+:is(.inbox-view-picker, .inbox-project-picker) > svg {
+  position: absolute; right: 5px; width: 15px; transform: rotate(90deg); pointer-events: none; color: var(--muted);
+}
+.task-inbox .inbox-toolbar select:is(:hover, :open) { background: var(--hover); }
+.inbox-toolbar select::picker(select) {
+  appearance: base-select; margin-block: 5px; padding: 5px; min-width: 184px; max-width: min(320px, 90vw);
+  max-height: 70vh; background: var(--paper); color: var(--fg); border: 1px solid var(--line);
+  border-radius: 12px; box-shadow: var(--glass-shadow);
+}
+.theme-dark .inbox-toolbar select::picker(select) { background: var(--hover); }
+.inbox-toolbar select hr { margin: 5px 8px; border: 0; border-top: 1px solid var(--line); }
+.inbox-toolbar select option {
+  display: flex; align-items: center; gap: 9px; padding: 6px 10px; border-radius: 7px;
+  font-size: 14px; line-height: 21px; font-weight: 400; white-space: normal; overflow-wrap: anywhere;
+  color: var(--fg); background: transparent; cursor: pointer;
+}
+.inbox-toolbar option svg { width: 16px; height: 16px; color: var(--muted); }
+.inbox-toolbar select option:checked { font-weight: 550; background: var(--glass-control); }
+.inbox-toolbar select option:is(:hover, :focus-visible) { background: var(--glass-selected); }
+.inbox-toolbar option::checkmark {
+  order: 1; margin-left: auto; content: ""; width: 10px; height: 5px; flex: none;
+  border: solid currentColor; border-width: 0 0 1.7px 1.7px; transform: translateY(-2px) rotate(-45deg);
+}
 .inbox-banner, .inbox-warnings, .task-inbox .inbox-connection-error {
   padding: 10px 0; justify-content: space-between; font-size: 13px; line-height: 1.6; gap: 8px;
   color: var(--muted); overflow-wrap: anywhere; border-bottom: 1px solid var(--line);

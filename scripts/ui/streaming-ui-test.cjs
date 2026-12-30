@@ -97,16 +97,18 @@ app.whenReady().then(async () => {
     await sleep(150); assert.equal((await read()).shown, replacement);
     // Settings persist and disabling typing drains the current queue immediately.
     await js(`window.__codenodeUi.getState().openSettings('general')`);
-    await wait(`!!document.querySelector('.settings-content > .settings-disclosure summary')`, 'general settings');
-    await js(`document.querySelector('.settings-content > .settings-disclosure summary').click()`);
+    await wait(`!!document.querySelector('[data-settings-page=preferences]')`, 'general settings');
+    await js(`document.querySelector('[data-settings-page=preferences]').click()`);
     await wait(`document.querySelector('[aria-label="逐字显示 Agent 回复"]')?.checkVisibility()`, 'display settings');
     await js(`document.querySelector('[aria-label="逐字显示 Agent 回复"]').click()`); await sleep(50);
     assert.equal(await js(`JSON.parse(localStorage.getItem('codenode.uiPreferences')).typewriterEnabled`), false);
     await js(`window.__codenodeUi.getState().closeSettings();window.__codenodeUi.getState().openSettings('general')`); await sleep(80);
-    await js(`(()=>{const d=document.querySelector('.settings-content > .settings-disclosure');if(!d.open)d.querySelector('summary').click()})()`);
+    await js(`(()=>{const d=document.querySelector('[data-settings-page=preferences]');if(d?.checkVisibility())d.click()})()`);
     await wait(`document.querySelector('[aria-label="逐字显示 Agent 回复"]')?.checkVisibility()`, 'restored display options');
     assert.equal(await js(`document.querySelector('[aria-label="逐字显示 Agent 回复"]').checked`), false);
-    await js(`document.querySelector('[aria-label="逐字显示 Agent 回复"]').click();const range=document.querySelector('[aria-label="回复显示速度"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(range,'120');range.dispatchEvent(new Event('input',{bubbles:true}));`); await sleep(60);
+    await js(`document.querySelector('[aria-label="逐字显示 Agent 回复"]').click()`);
+    await wait(`document.querySelector('[aria-label="回复显示速度"]')?.checkVisibility()`, 'speed available when enabled');
+    await js(`const range=document.querySelector('[aria-label="回复显示速度"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(range,'120');range.dispatchEvent(new Event('input',{bubbles:true}));`); await sleep(60);
     assert.equal(await js(`JSON.parse(localStorage.getItem('codenode.uiPreferences')).typewriterCharsPerSecond`), 120);
     await js(`window.__codenodeUi.getState().closeSettings()`);
     // A failed request flushes received text; history switches show full records.

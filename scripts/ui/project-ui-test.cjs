@@ -939,7 +939,7 @@ app.whenReady().then(async () => {
       await win.webContents.executeJavaScript('document.querySelector(".settings-close").click();document.querySelector(".global-settings-trigger").click()');
       await waitFor(async () => await win.webContents.executeJavaScript('!!document.querySelector(".settings-layout nav")'), '打开设置');
       await win.webContents.executeJavaScript(`[...document.querySelectorAll('.settings-layout nav button')].find(b=>b.textContent==='项目与工具').click()`);
-      await win.webContents.executeJavaScript(`[...document.querySelectorAll('.settings-content summary')].find(el=>el.textContent==='项目检索').click()`);
+      await win.webContents.executeJavaScript(`document.querySelector('[data-settings-page="rag"]').click()`);
       await waitFor(async () => await win.webContents.executeJavaScript('!!document.querySelector(".dock-rag-settings")'), '展开项目检索');
       await sleep(150);
       fs.mkdirSync(path.join(__dirname,"../../out"),{recursive:true});
@@ -1105,7 +1105,46 @@ app.whenReady().then(async () => {
           !dialog.querySelector('[aria-label="模型或部署 ID"]') && !document.querySelector('.mm-mask');
       })()`), '模型配置必须局限在右侧栏');
       await win.webContents.executeJavaScript("document.querySelector('.composer-model-box .mm-close').click()");
-      console.log('MODEL CONNECTION UI: PASS (provider sidebar, encrypted provider key, sibling model reuse, custom provider fields, responsive layout)');
+      const modelUi = code => win.webContents.executeJavaScript(code);
+      process.env.HERMES_HOME = path.join(root, 'hermes-profile');
+      fs.mkdirSync(process.env.HERMES_HOME);
+      fs.writeFileSync(path.join(process.env.HERMES_HOME, 'config.yaml'), 'model:\n  default: step-5-preview\n');
+      const setBackend = async backend => {
+        const result = await modelUi(`window.codenode.backendSave(window.__codenodeProject.getState().root, 'project', ${JSON.stringify(backend)})`);
+        assert.equal(result.ok, true);
+        await modelUi("window.dispatchEvent(new Event('codenode-backend-settings'))");
+      };
+      await setBackend({ backend: 'hermes', sandbox: 'workspace-write' });
+      await waitFor(() => modelUi("document.querySelector('.model-connection-trigger')?.textContent === 'step-5-preview'"), '输入栏显示 Hermes 默认模型');
+      await modelUi("document.querySelector('.model-connection-trigger').click()");
+      await waitFor(() => modelUi("document.querySelector('.agent-model-current strong')?.textContent === 'step-5-preview'"), '弹窗显示模型名称');
+      assert.equal(await modelUi("!!document.querySelector('.composer-model-box :is(input, .mm-provider-sidebar, .model-connection-actions)')"), false);
+      assert.equal(await modelUi("window.codenode.agentConfig(window.__codenodeProject.getState().root).then(c => c.backend.settings.model)"), '', '显示默认值不能覆盖 Agent 配置');
+      await modelUi("document.querySelector('.mm-close').click()");
+      await setBackend({ backend: 'opencode', sandbox: 'workspace-write', executable: process.execPath, args: [path.resolve(__dirname, '../fixtures/acp-full.cjs')] });
+      await waitFor(() => modelUi("document.querySelector('.model-connection-trigger')?.title.includes('OpenCode')"), '切换外部 Agent');
+      await modelUi("document.querySelector('.model-connection-trigger').click()");
+      await waitFor(() => modelUi("!!document.querySelector('[aria-label=读取可选模型]')"), '读取模型入口');
+      await modelUi("document.querySelector('[aria-label=读取可选模型]').click()");
+      await waitFor(() => modelUi("document.querySelector('.agent-model-current strong')?.textContent === 'One'"), 'ACP 当前选项映射到名称');
+      await modelUi("document.querySelectorAll('.agent-model-list button')[1].click()");
+      await waitFor(() => modelUi("document.querySelector('.model-connection-trigger').textContent === 'Two'"), '外部模型切换同步输入栏');
+      await modelUi("document.querySelector('.model-agent-body > button').click()");
+      await modelUi(`(() => {
+        const input = document.querySelector('.agent-model-manual input');
+        input.value = 'long-model-id-'.repeat(9);
+        input.form.requestSubmit();
+      })()`);
+      await waitFor(() => modelUi(`(() => {
+        const trigger = document.querySelector('.model-connection-trigger');
+        const text = trigger.querySelector('span');
+        return trigger.textContent.length > 100 && text.scrollWidth > text.clientWidth &&
+          text.getBoundingClientRect().right <= document.querySelector('.composer-voice').getBoundingClientRect().left;
+      })()`), '长模型名省略且不遮挡语音按钮');
+      await modelUi("document.querySelector('.mm-close').click()");
+      await setBackend(null);
+      await waitFor(() => modelUi("!!document.querySelector('[aria-label=配置模型连接]')"), '恢复内置模型');
+      console.log('MODEL CONNECTION UI: PASS (provider credentials, responsive layout, Hermes default, ACP selection, long model names)');
     }
 
     const folder = fs.mkdtempSync(path.join(root,'composer-project-'));

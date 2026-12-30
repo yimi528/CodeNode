@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTaskInbox } from '../hooks/useTaskInbox';
 import { useCodexInbox } from '../hooks/useCodexInbox';
 import { duration, useInboxClock, useInboxReview } from '../hooks/useInboxReview';
@@ -104,7 +104,7 @@ export default function TaskInbox({hidden}: {hidden:boolean}) {
       return;
     }
     const keyboard = (e:KeyboardEvent) => {
-      if (document.querySelector('dialog[open], :popover-open, .tool-dialog, .global-settings, .mm-dialog') || e.isComposing) return;
+      if (document.querySelector('dialog[open], :popover-open, select:open, .tool-dialog, .global-settings, .mm-dialog') || e.isComposing) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
         e.preventDefault();
         showSearch();
@@ -247,7 +247,10 @@ export default function TaskInbox({hidden}: {hidden:boolean}) {
         <header className="inbox-toolbar">
           <label className="inbox-view-picker">
             <select aria-label="筛选状态" value={filter} onChange={e=>choose(e.target.value as Filter)}>
-              {filters.map(f=><option key={f.id} value={f.id}>{f.label}</option>)}
+              {filters.map(f=><Fragment key={f.id}>
+                {f.id === 'decision' && <hr/>}
+                <option value={f.id}><CanvasIcon name={f.icon}/>{f.label}</option>
+              </Fragment>)}
             </select>
             <CanvasIcon name="chevron"/>
           </label>

@@ -107,6 +107,25 @@ async function main() {
       !!document.querySelector('.inbox-row') &&
       [...document.querySelectorAll('.inbox-row')].every(row=>row.dataset.category===${JSON.stringify(status)})`);
   };
+  const press = keyCode => {
+    win.webContents.sendInputEvent({type:'keyDown',keyCode});
+    win.webContents.sendInputEvent({type:'keyUp',keyCode});
+  };
+  const checkPicker = async (file, selector = '.inbox-view-picker select') => {
+    await win.webContents.executeJavaScript(`document.querySelector("${selector}").showPicker()`, true);
+    await wait(`!!document.querySelector("${selector}:open")`);
+    await capture(file);
+    assert.ok(await js(`(() => {
+      const picker = document.querySelector("${selector}");
+      const rows = [...picker.options].map(option => option.getBoundingClientRect());
+      return picker.clientHeight <= 36 && picker.scrollWidth <= picker.clientWidth + 1 &&
+        rows[0].top >= picker.getBoundingClientRect().bottom &&
+        rows.every(r => r.height >= 30 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight) &&
+        getComputedStyle(picker.selectedOptions[0]).fontSize === '14px';
+    })()`), file);
+    press('Escape');
+    await wait(`!document.querySelector("${selector}:open") && document.querySelector("${selector}").checkVisibility()`);
+  };
   try {
     const file = path.join(source,'dist/index.html');
     await win.loadFile(file);
@@ -115,6 +134,12 @@ async function main() {
     await click('.activity-bar [aria-label="任务收件箱"]');
     await wait('document.querySelector(".inbox-empty")?.innerText.includes("任务会自动出现")');
     await capture('empty');
+    await checkPicker('empty-menu');
+    await win.webContents.executeJavaScript('document.querySelector(".inbox-view-picker select").showPicker()', true);
+    await wait('!!document.querySelector(".inbox-view-picker select:open")');
+    press('Down');
+    press('Enter');
+    await wait('document.querySelector(".inbox-view-picker select").value==="running" && document.querySelector("[data-filter=running]").ariaPressed==="true"');
     const {decision,bench} = seed();
     await win.loadFile(file);
     await wait('window.__codenodeUi?.getState().booted && !document.querySelector(".startup-splash")');
@@ -141,6 +166,8 @@ async function main() {
     win.setContentSize(390,690);
     await wait('innerWidth<=400');
     await capture('phone');
+    await checkPicker('phone-menu');
+    await checkPicker('phone-projects', '.inbox-project-picker select');
     await more();
     await click('.inbox-stats-trigger');
     await click('[aria-label="关闭统计"]');
@@ -229,6 +256,7 @@ async function main() {
     await click('[aria-label="搜索任务"]');
     await js('window.__codenodeUi.getState().setTheme("dark");inputValue(".inbox-search input","checklist")');
     await wait('document.querySelectorAll(".inbox-row").length===1');
+    await checkPicker('dark-menu');
     await selectFirst();
     await click('.inbox-evidence > summary');
     assert.match(await js('document.querySelector(".inbox-detail").innerText'),/代码校验[\s\S]+当时通过/);
@@ -319,6 +347,7 @@ async function main() {
     assert.equal(await js('window.__codenodeProject.getState().root'),roots[0]);
     await js('window.__codenodeSession.setState({streaming:false})');
     await click('.inbox-next > summary');
+    assert.ok(await js('document.querySelector(".inbox-next").open && !document.querySelector(".inbox-evidence").open'));
     await click('.inbox-excerpt');
     await wait('document.querySelector(".inbox-next").innerText.includes("已校对共同样本")');
     await click('[aria-label="复制交接摘要"]');
@@ -326,6 +355,7 @@ async function main() {
     await click('.inbox-excerpt');
     assert.doesNotMatch(await js('document.querySelector(".inbox-next").innerText'),/已校对共同样本/);
     await click('.inbox-evidence > summary');
+    assert.ok(await js('!document.querySelector(".inbox-next").open && document.querySelector(".inbox-evidence").open'));
     await capture('codex');
     page=1;
     await fromMenu('.inbox-options button[aria-label="刷新收件箱"]');

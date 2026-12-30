@@ -36,35 +36,57 @@ app.whenReady().then(async () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,'cost-draft');input.dispatchEvent(new Event('input',{bubbles:true}));
       await costWait(()=>document.querySelector('.pp-composer .pp-input')?.value==='cost-draft');
       window.__codenodeUi.getState().openSettings('costs');
-      window.openCostSection=async title=>{
-        const summary=await costWait(()=>[...document.querySelectorAll('.cost-settings summary')].find(el=>el.firstChild?.textContent===title && el.checkVisibility()));
-        if(!summary.parentElement.open)summary.click();
+      window.visitSettings=async id=>{
+        const link=await costWait(()=>[...document.querySelectorAll('[data-settings-page]')].find(el=>el.dataset.settingsPage===id && el.checkVisibility()));
+        link.click();
+        await costWait(()=>document.querySelector('.settings-detail:not([hidden])'));
       };
-      await costWait(()=>document.querySelector('.cost-settings'));
-      if(document.querySelector('.cost-settings input,.cost-settings select'))throw Error('Advanced configuration should start collapsed');
-      await openCostSection('高级设置');
-      await openCostSection('按角色配置');
-      const select=await costWait(()=>document.querySelector('.cost-settings select'));
-      await costWait(()=>!select.disabled);
-      if(!select.checkVisibility())throw Error('Role selector is not visible');
-      select.value='cheap-ui';select.dispatchEvent(new Event('change',{bubbles:true}));
-      await new Promise(r=>setTimeout(r,40));
-      await openCostSection('角色预算');
-      await costWait(()=>document.querySelector('.role-budget summary'));
-      document.querySelector('.role-budget summary').click();
-      document.querySelector('.role-budget button').click();
-      await new Promise(r=>setTimeout(r,40));
-      document.querySelector('.cost-settings input').click();
-      await new Promise(r=>setTimeout(r,40));document.querySelector('.cost-settings-save').click();
-      await costWait(()=>document.querySelector('.cost-settings [role="status"]')?.textContent.includes('已保存'));
+      window.executionTab=async label=>{
+        const tab=await costWait(()=>[...document.querySelectorAll('.cost-settings .settings-tabs button')].find(el=>el.textContent===label && el.checkVisibility()));
+        tab.click();
+        await costWait(()=>tab.getAttribute('aria-pressed')==='true');
+      };
+      window.setChoice=async (label,value)=>{
+        const select=await costWait(()=>[...document.querySelectorAll('.global-settings select')].find(el=>el.getAttribute('aria-label')===label && el.checkVisibility() && !el.disabled));
+        select.value=value;
+        select.dispatchEvent(new Event('change',{bubbles:true}));
+        await new Promise(r=>requestAnimationFrame(r));
+        if(select.value!==value)throw Error('Selection not applied: '+label);
+      };
+      await costWait(()=>document.querySelector('[data-settings-page=execution]'));
+      if(document.querySelector('.cost-settings'))throw Error('Execution parameters must stay out of the category menu');
+      await visitSettings('execution');
+      await executionTab('角色模型');
+      window.roleSelect=()=>document.querySelector('[aria-label="选择角色"]');
+      window.modelSelect=()=>document.querySelector('.cost-settings select[aria-label$="模型"]');
+      await costWait(()=>modelSelect() && !modelSelect().disabled);
+      await setChoice('选择角色','explorer');
+      await setChoice(modelSelect().getAttribute('aria-label'),'cheap-ui');
+      await setChoice('选择角色','builder');
+      if(modelSelect().value!=='')throw Error('Model selection leaked to another role');
+      await setChoice('选择角色','explorer');
+      if(modelSelect().value!=='cheap-ui')throw Error('Unsaved role selection lost');
+      await executionTab('预算');
+      await setChoice('预算方案','light');
+      await executionTab('策略');
+      document.querySelector('[aria-label="小任务直接执行"]').click();
+      await costWait(()=>document.querySelector('.cost-settings-save'));
+      document.querySelector('.settings-back').click();
+      await visitSettings('execution');
+      await executionTab('预算');
+      if(document.querySelector('[aria-label="预算方案"]').value!=='light')throw Error('Back lost the project draft');
+      document.querySelector('.cost-settings-save').click();
+      await costWait(()=>document.querySelector('.cost-settings > [role="status"]')?.textContent.includes('已保存'));
       const config=await window.codenode.agentConfig(${JSON.stringify(root)});
       const metrics=await window.codenode.agentMetrics(${JSON.stringify(root)});
       const activeId=(await window.codenode.modelsList()).activeId;
       window.__codenodeUi.getState().closeSettings();
       await costWait(()=>!document.querySelector('.global-settings'));
       window.__codenodeUi.getState().openSettings('costs');
-      await openCostSection('高级设置');
-      await costWait(()=>document.querySelector('.cost-settings select')?.value==='cheap-ui');
+      await visitSettings('execution');await executionTab('角色模型');
+      await costWait(()=>modelSelect() && !modelSelect().disabled);
+      await setChoice('选择角色','explorer');
+      await costWait(()=>modelSelect()?.value==='cheap-ui');
       return {settings:config.costSettings,metrics:metrics.taskCosts,activeId,sessionId:window.__codenodeSession.getState().activeId,
         draft:document.querySelector('.pp-composer .pp-input').value,navigation:window.__codenodeUi.getState().navigationOpen,side:window.__codenodeUi.getState().sideTab};
     })()`);
@@ -79,19 +101,45 @@ app.whenReady().then(async () => {
       const result = await win.webContents.executeJavaScript(`(async()=>{
         const ui=window.__codenodeUi;ui.getState().openSettings('general');await new Promise(r=>setTimeout(r,60));
         document.querySelector('[data-theme-choice="${theme}"]').click();
-        ui.getState().openSettings('costs');await openCostSection('高级设置');await costWait(()=>document.querySelector('.cost-settings select')?.value==='cheap-ui');
-        await openCostSection('任务用量');await costWait(()=>document.querySelector('.task-cost-list'));
-        return {controls:[...document.querySelectorAll('.cost-settings input,.cost-settings select')].map(el=>({label:el.getAttribute('aria-label'),value:el.value,checked:el.checked,type:el.type})),
+        ui.getState().openSettings('costs');await visitSettings('execution');
+        const controls=[];
+        const record=el=>controls.push({label:el.getAttribute('aria-label'),value:el.value,checked:el.checked,type:el.type});
+        await costWait(()=>!document.querySelector('[aria-label="小任务直接执行"]')?.disabled);
+        record(document.querySelector('[aria-label="小任务直接执行"]'));
+        record(document.querySelector('[aria-label="重复结果使用引用"]'));
+        await executionTab('角色模型');await costWait(()=>modelSelect()&&!modelSelect().disabled);
+        const roles=[...roleSelect().options].map(o=>o.value);
+        for(const role of roles){
+          await setChoice('选择角色',role);
+          if(document.querySelectorAll('.cost-settings select[aria-label$="模型"]').length!==1)throw Error('More than one model editor');
+          record(modelSelect());
+        }
+        await executionTab('预算');
+        for(const role of roles){
+          await setChoice('选择角色',role);
+          await setChoice('预算方案','custom');
+          const numbers=[...document.querySelectorAll('.cost-settings input[type=number]')].filter(el=>el.checkVisibility());
+          if(numbers.length!==3)throw Error('Expected a single role budget');
+          numbers.forEach(record);
+        }
+        document.querySelector('.settings-back').click();
+        await visitSettings('usage');
+        const scope=await costWait(()=>document.querySelector('[aria-label="用量范围"]'));
+        await setChoice('用量范围',[...scope.options].find(o=>o.textContent.includes('explorer-task')).value);
+        await costWait(()=>document.querySelector('.task-cost-list').innerText.includes('120 token'));
+        return {controls,
           text:document.querySelector('.task-cost-list').textContent,theme:ui.getState().theme,sessionId:window.__codenodeSession.getState().activeId,
           activeId:(await window.codenode.modelsList()).activeId,draft:document.querySelector('.pp-composer textarea').value,navigation:ui.getState().navigationOpen,side:ui.getState().sideTab};
       })()`);
       assert.equal(result.theme, theme); assert.equal(result.sessionId, setup.sessionId); assert.equal(result.activeId, setup.activeId);
       assert.equal(result.draft, setup.draft); assert.equal(result.navigation, setup.navigation); assert.equal(result.side, setup.side);
-      assert.equal(result.controls.length, 22); assert.match(result.text, /120 token/); assert.match(result.text, /已完成/);
+      assert.equal(result.controls.length, 22); assert.equal(new Set(result.controls.map(c=>c.label)).size,22); assert.match(result.text, /120 token/); assert.match(result.text, /已完成/);
       themes.push(result);
-      win.showInactive(); await new Promise(resolve => setTimeout(resolve, 120));
-      const picture = await win.webContents.capturePage(); win.hide();
-      fs.writeFileSync(path.join(__dirname, '../../out/token-cost-settings-' + theme + '.png'), picture.toPNG());
+      const out = path.resolve(__dirname, '../../out');
+      fs.mkdirSync(out, {recursive:true});
+      const picture = await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true});
+      assert.ok(!picture.isEmpty());
+      fs.writeFileSync(path.join(out, 'token-cost-settings-' + theme + '.png'), picture.toPNG());
     }
     assert.deepEqual(themes[0].controls, themes[1].controls); assert.equal(themes[0].text, themes[1].text);
     assert.match(fs.readFileSync(path.join(root, '.codenode/agent.properties'), 'utf8'), /agent.subagent.model.explorer=cheap-ui/);

@@ -23,16 +23,21 @@
 
 ## 评测与验证
 
+**当前任务**　[Coding Agent Evaluation 实践计划](proposals/coding-agent-evaluation.zh-CN.md) · 先从两条 Harbor 轨迹复核判分，再核对全部 18 次历史尝试。
+
 - [自动化评测运行与验收](agent-evaluation-operations.zh-CN.md)
 - [编码能力评测](coding-eval.zh-CN.md)
 - [按 Anthropic 教程运行评测](agent-evals-anthropic.zh-CN.md)
 - [公共基准接入](../benchmarks/README.zh-CN.md)
+- [原评测与框架优化路线图（已暂停）](proposals/coding-agent-post-training-roadmap.zh-CN.md)
 - [固定回归基线](../baselines/rag-regression-v3/README.md)
 - [人工审查材料](../reviews/rag-human-audit-v1/README.md)
 
 ## 设计方案
 
 方案描述演进方向；实际能力与验证范围以对应使用说明和验证记录为准。
+
+**产品验证提案**　[从一轮对话到按模块审查改动](proposals/module-review-pilot.zh-CN.md)。对照现有交付视图、模块清单和架构定位，验证维护者能否更快发现漏验并在真实任务中复用。尚未实施。
 
 **本轮方案**　[用 CodeNode 开发 CodeNode · 项目记忆与自动执行画布](proposals/live-execution-canvas.zh-CN.md)（已接入只读执行记录，可选开启自动执行画布）。普通对话按运行记录展示过程与证据，保留可编辑工作流。与下列提案冲突的取舍见方案第 2 节。
 

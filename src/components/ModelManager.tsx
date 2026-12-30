@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { CanvasIcon } from './CanvasIcons';
 import { useUiStore } from '../store/uiStore';
 import { useUsageStore, type ModelSpec } from '../store/usageStore';
 
@@ -29,7 +30,6 @@ type InlineConnection = {
   close: () => void;
   trigger: HTMLButtonElement | null;
   backendName?: string;
-  useApiConnection?: () => Promise<void>;
 };
 
 export default function ModelManager({ inline }: { inline?: InlineConnection } = {}) {
@@ -69,7 +69,7 @@ export default function ModelManager({ inline }: { inline?: InlineConnection } =
   useEffect(() => {
     const current = ++epoch.current;
     setKey(''); setPreview(''); setEditingKey(false); setTicket(''); setChoices([]); setSelected(''); setError(''); setBusy(false); setAdding(false);
-    if (!open) return () => { epoch.current++; };
+    if (!open || inline?.backendName) return () => { epoch.current++; };
     void refresh().then(list => {
       if (current !== epoch.current) return;
       const groups = groupsOf(list);
@@ -142,13 +142,6 @@ export default function ModelManager({ inline }: { inline?: InlineConnection } =
   const keyless = provider === 'custom' && /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(?=[:/]|$)/i.test(apiBase);
   const canDiscover = !!(key.trim() || savedPreview || keyless) && (provider !== 'custom' || !!apiBase.trim());
 
-  const switchAgent = async () => {
-    setBusy(true); setError('');
-    try { await inline?.useApiConnection?.(); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : '切换 Agent 失败'); }
-    finally { setBusy(false); }
-  };
-
   const modelIdField = <label className="mm-field"><span>模型或部署 ID</span><input className="mm-input" aria-label="模型或部署 ID" disabled={busy} value={modelId} placeholder="供应商未开放模型列表时填写" onChange={event => { setModelId(event.target.value); clearDiscovery(); }} /></label>;
 
   const protocolField = <label className="mm-field"><span>API 格式</span><select className="mm-input" aria-label="API 格式" disabled={busy} value={protocol} onChange={event => { setProtocol(event.target.value); clearDiscovery(); }}><option value="openai">OpenAI Compatible</option><option value="anthropic">Anthropic Messages</option><option value="gemini">Google Gemini</option></select></label>;
@@ -160,10 +153,18 @@ export default function ModelManager({ inline }: { inline?: InlineConnection } =
             {!displayedModels.length && <div className="mm-empty">暂无模型。填写供应商凭据后获取模型列表。</div>}
           </div>;
 
-  const canSwitch = !!inline?.useApiConnection && !ticket && !key &&
-    connected.some(model => model.id === activeId && (model.apiKeySet || model.auth === 'none'));
+  const selecting = !!inline && !!ticket;
+  const title = inline?.backendName ? `${inline.backendName} 模型` : inline ? (selecting ? '选择模型' : '模型连接') : adding ? '添加供应商' : activeGroup?.label || providerLabel(provider);
+  const discoverButton = <button className="mm-btn primary" disabled={busy || !canDiscover} onClick={() => void discover()}>
+    {inline && <CanvasIcon name={savedPreview ? 'refresh' : 'links'} />}
+    {busy ? '连接中…' : savedPreview ? '刷新模型' : inline ? '连接并获取模型' : '连接'}
+  </button>;
+  const saveButton = <button className="mm-btn primary" disabled={!selected || busy} onClick={() => void connect()}>
+    {inline && busy ? '保存中…' : '保存并使用'}
+  </button>;
+
   return <div className={inline ? 'composer-model-box' : 'mm-mask'} ref={panel} onClick={() => { if (!inline && !busy) close(); }}>
-    <div className="mm-dialog mm-connect-dialog mm-provider-dialog" role="dialog" aria-modal={!inline} aria-label={inline ? '模型连接' : '模型设置'} onClick={event => event.stopPropagation()}>
+    <div className="mm-dialog mm-connect-dialog mm-provider-dialog" role="dialog" aria-modal={!inline} aria-label={inline ? title : '模型设置'} onClick={event => event.stopPropagation()}>
       {!inline && <aside className="mm-provider-sidebar">
         <div className="mm-provider-brand"><h2>模型设置</h2><p>供应商凭据由旗下模型共享</p></div>
         <div className="mm-provider-list" aria-label="已配置供应商">
@@ -177,10 +178,20 @@ export default function ModelManager({ inline }: { inline?: InlineConnection } =
       </aside>}
 
       <section className="mm-provider-detail">
-        <header className="mm-provider-head"><div><h3>{inline ? '模型连接' : adding ? '添加供应商' : activeGroup?.label || providerLabel(provider)}</h3>{!inline && <p>{adding ? '配置一次 Key，之后模型切换自动复用。' : 'API Key 对该供应商下的全部模型生效。'}</p>}</div><button className="mm-close" aria-label="关闭" disabled={busy} onClick={close}>✕</button></header>
-        <div className="mm-provider-body">
-          {inline && <fieldset className="model-box-picker" disabled={busy}>
-            <legend>当前模型</legend>
+        <header className="mm-provider-head">
+          <div>
+            <h3>{title}</h3>
+            {!inline && <p>{adding ? '配置一次 Key，之后模型切换自动复用。' : 'API Key 对该供应商下的全部模型生效。'}</p>}
+          </div>
+          <button className="mm-close" aria-label="关闭" disabled={busy} onClick={close}>{inline ? <CanvasIcon name="close" /> : '✕'}</button>
+        </header>
+        {inline?.backendName ? <div className="mm-provider-body model-agent-body">
+          {inline.picker}
+        </div> : selecting ? <div className="mm-provider-body model-connection-results">
+          {modelList}
+        </div> : <div className="mm-provider-body">
+          {inline && <fieldset className="model-box-picker" aria-label="当前模型" disabled={busy}>
+            <CanvasIcon name="box" />
             {inline.picker}
           </fieldset>}
           {target && !savedPreview && <div className="mm-error" role="status">{target.label} 所属供应商尚未配置可用凭据。</div>}
@@ -199,18 +210,30 @@ export default function ModelManager({ inline }: { inline?: InlineConnection } =
           }} /></label>}
           {!inline && provider !== 'custom' && !adding && activeGroup?.apiBase && <div className="mm-provider-readonly"><span>Base URL</span><code>{activeGroup.apiBase}</code></div>}
 
-          <label className="mm-field"><span>API Key</span><div className="mm-key-row"><input className="mm-input" aria-label="API Key" type={inline || editingKey ? 'password' : 'text'} autoComplete="off" disabled={busy} value={inline ? key : displayKey} placeholder={savedPreview ? '已配置；留空继续使用' : keyless ? '本机服务可留空' : '粘贴供应商 API Key'} onFocus={() => { setEditingKey(true); if (!inline) { setKey(''); setPreview(''); } }} onBlur={() => setEditingKey(false)} onChange={event => { setKey(event.target.value); clearDiscovery(); }} onKeyDown={event => { if (event.key === 'Enter' && !busy && canDiscover) void discover(); }} /><button className="mm-btn primary" disabled={busy || !canDiscover} onClick={() => void discover()}>{busy ? '连接中…' : savedPreview ? '刷新模型' : '连接'}</button></div>{!inline && savedPreview && <small className="mm-provider-shared-note">已保存供应商凭据；切换下方模型无需再次输入。</small>}</label>
+          <div className="mm-field">
+            <label htmlFor="model-api-key">API Key</label>
+            <div className="mm-key-row">
+              <input id="model-api-key" className="mm-input" aria-label="API Key" type={inline || editingKey ? 'password' : 'text'} autoComplete="off" disabled={busy} value={inline ? key : displayKey} placeholder={savedPreview ? '已配置，留空继续使用' : keyless ? '本机服务可留空' : '粘贴供应商 API Key'}
+                onFocus={() => { setEditingKey(true); if (!inline) { setKey(''); setPreview(''); } }} onBlur={() => setEditingKey(false)}
+                onChange={event => { setKey(event.target.value); clearDiscovery(); }}
+                onKeyDown={event => { if (event.key === 'Enter' && !busy && canDiscover) void discover(); }} />
+              {!inline && discoverButton}
+            </div>
+            {!inline && savedPreview && <small className="mm-provider-shared-note">已保存供应商凭据；切换下方模型无需再次输入。</small>}
+          </div>
 
           {!inline && <details className="mm-connect-note"><summary>手动模型</summary>{modelIdField}</details>}
-          {error && <div className="mm-error" role="alert">{error}</div>}
+          {!inline && error && <div className="mm-error" role="alert">{error}</div>}
 
-          {(!inline || !!ticket) && <>
-          <div className="mm-model-heading"><div><strong>{ticket ? '选择要添加的模型' : '模型列表'}</strong><small>{displayedModels.length ? `${displayedModels.length} 个模型` : '连接供应商后显示模型'}</small></div>{ticket && <button className="mm-btn primary" disabled={!selected || busy} onClick={() => void connect()}>{inline?.backendName ? '保存连接' : '保存并使用'}</button>}</div>
+          {!inline && <>
+          <div className="mm-model-heading"><div><strong>{ticket ? '选择要添加的模型' : '模型列表'}</strong><small>{displayedModels.length ? `${displayedModels.length} 个模型` : '连接供应商后显示模型'}</small></div>{ticket && saveButton}</div>
           {modelList}
           </>}
-        </div>
-        {canSwitch && <footer className="mm-provider-foot model-switch-foot">
-          <button className="mm-btn primary" disabled={busy} onClick={() => void switchAgent()}>切换到 CodeNode</button>
+        </div>}
+        {inline && !inline.backendName && <footer className="model-connection-actions">
+          {error && <div className="mm-error" role="alert">{error}</div>}
+          {selecting && <button className="mm-btn" disabled={busy} onClick={clearDiscovery}>返回</button>}
+          {selecting ? saveButton : discoverButton}
         </footer>}
         {!inline && <footer className="mm-provider-foot"><span>凭据使用系统安全存储加密。</span>
           <button className="mm-btn" disabled={busy} onClick={close}>完成</button>

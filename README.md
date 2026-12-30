@@ -28,7 +28,7 @@ npm run dev
 ```
 
 1. **Open the repository.** Click Open Folder in the project sidebar and select the `CodeNode` directory you just cloned.
-2. **Connect a model.** Open the model connection control beside the chat input. Choose a provider, enter its API key or a custom endpoint as needed, click Connect, select a model and save. To use an external coding agent, install its CLI or adapter first, then select it at the top of chat. [Backend configuration](docs/backends.md)
+2. **Connect a model.** For the built-in CodeNode agent, open the model control beside the chat input, enter the base URL and API key as needed, fetch the model list, then select and save a model. For an external agent, install its CLI or adapter and select it at the top of chat. The composer shows the model name when available. Open it to change models without entering provider credentials here. [Backend configuration](docs/backends.md)
 3. **Give the agent a task.** Paste this prompt into chat.
 
    > Find the Fit Canvas button (适应画布) in this repository. Which function runs when I click it, and what arguments does it receive? Give me the file path.

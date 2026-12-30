@@ -18,6 +18,7 @@ export default function SchedulingSettingsPanel() {
   const streaming = useSessionStore(state => state.streaming);
   const [settings, setSettings] = useState<SchedulingSettings>({ ...schedulingUi.defaults });
   const [busy, setBusy] = useState(true);
+  const [group, setGroup] = useState('limits');
   const [message, setMessage] = useState('');
   useEffect(() => {
     let alive = true;
@@ -39,11 +40,22 @@ export default function SchedulingSettingsPanel() {
     finally { setBusy(false); }
   };
   return <div className="scheduling-settings">
-    <h3>全局调度</h3>
-    {fields.map(({ key, label }) => <label className="settings-row" key={key}><span>{label}</span><input aria-label={label} type="number" min={schedulingUi.limits[key].min} max={schedulingUi.limits[key].max} step="1" value={Number.isFinite(settings[key]) ? settings[key] : ''} disabled={busy || streaming} onChange={event => setSettings(previous => ({ ...previous, [key]: event.target.value === '' ? NaN : Number(event.target.value) }))} /></label>)}
-    <p className="settings-scope">应用于所有项目，昼夜共用。并发值同时限制子任务和模型请求；共享工作区写任务仍独占执行。</p>
-    <p className="settings-scope">已启动 {Math.ceil(settings.maxTasksPerRun * settings.warningPercent / 100) || 0}/{settings.maxTasksPerRun || 0} 个子任务时，提醒主 Agent 收敛计划、优先验证并汇总结果。失败或启动后取消仍计入额度。</p>
-    <p className="settings-scope">同一任务重做保留任务 ID，每次启动计入尝试额度；重做前核对并补偿上一尝试的文件改动，后续修改或未知副作用会阻止重做。</p>
+    <label className="settings-row"><span>全局调度</span>
+      <select aria-label="调度项目" value={group} onChange={e => setGroup(e.target.value)}>
+        <option value="limits">并发与上限</option><option value="retry">重试与预警</option>
+      </select>
+    </label>
+    {fields.map(({ key, label }, index) => <label className="settings-row" key={key} hidden={(index < 3) !== (group === 'limits')}>
+      <span>{label}</span>
+      <input aria-label={label} type="number" min={schedulingUi.limits[key].min} max={schedulingUi.limits[key].max}
+        step="1" value={Number.isFinite(settings[key]) ? settings[key] : ''} disabled={busy || streaming}
+        onChange={event => {
+          const next = event.target.valueAsNumber;
+          setSettings(previous => ({ ...previous, [key]:next }));
+          setMessage('');
+        }} />
+    </label>)}
+    <p className="settings-scope">适用于所有项目。子任务达到 {Math.ceil(settings.maxTasksPerRun * settings.warningPercent / 100) || 0}/{settings.maxTasksPerRun || 0} 时提醒，失败或启动后取消仍计入额度。</p>
     <button disabled={busy || streaming} onClick={() => void save()}>保存调度设置</button>
     {message && <p className="settings-scope" role="status">{message}</p>}
   </div>;

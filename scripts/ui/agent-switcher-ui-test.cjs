@@ -80,11 +80,9 @@ app.whenReady().then(async()=>{
   await js("document.querySelector('[aria-label=\"选择 Agent\"]').click()");assert.equal(await js("document.querySelector('[data-backend=acp]').disabled"),true,'unconfigured custom connection cannot be selected');assert.equal(await js("document.querySelector('[data-backend=codex]').disabled"),!settings.read(project,process.env.CODENODE_USER_DATA_DIR).availability.codex.installed);
   assert.equal(await js("!!document.querySelector('.agent-switch-settings')"),false,'Agent list has no duplicate settings entry');await js("document.querySelector('[aria-label=\"全局设置\"]').click()");await wait(()=>js("!!document.querySelector('[aria-label=\"设置分类\"]')"),'global settings');
   await js("[...document.querySelectorAll('[aria-label=\"设置分类\"] button')].find(b=>b.textContent==='模型与执行').click()");
-  const disclosure = title => `[...document.querySelectorAll('.settings-disclosure summary')].find(s => s.firstChild?.textContent === ${JSON.stringify(title)})`;
-  for (const title of ['高级设置', 'Agent 连接']) {
-    await wait(() => js(`!!(${disclosure(title)})`), title);
-    await js(`${disclosure(title)}.click()`);
-  }
+  await wait(()=>js('!!document.querySelector("[data-settings-page=agents]")'),'Agent connection entry');
+  assert.equal(await js('!!document.querySelector("[data-testid=backend-settings]")'),false);
+  await js('document.querySelector("[data-settings-page=agents]").click()');
   await wait(()=>js("!!document.querySelector('[data-testid=backend-settings]')"),'Agent connection settings');
   assert.equal(await js('window.__codenodeSession.getState().streaming'),false);
   console.log('AGENT SWITCH UI: PASS (header placement, preview/confirmation, Escape, profile restoration, retained history/draft, running guard, custom connection setup, both themes)');

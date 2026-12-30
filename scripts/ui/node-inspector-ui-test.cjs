@@ -123,11 +123,13 @@ app.whenReady().then(async () => {
     const settings = await win.webContents.executeJavaScript(`(async () => {
       const ui = window.__codenodeUi;
       ui.getState().openSettings('layout');
-      for (let i = 0; !document.querySelector('.settings-menu-actions') && i < 120; i++) await new Promise(r => setTimeout(r, 50));
-      if (!document.querySelector('.settings-menu-actions')) throw Error('Layout settings did not finish loading');
-      // 画布菜单的可见操作在「界面 → 画布菜单」折叠项里，必须先展开。
-      const advanced = document.querySelector('.settings-advanced'); if (advanced) advanced.open = true;
-      await new Promise(r => setTimeout(r, 60));
+      for (let i = 0; !document.querySelector('[aria-label="偏好分类"]') && i < 120; i++) await new Promise(r => setTimeout(r, 50));
+      [...document.querySelectorAll('[aria-label="偏好分类"] button')].find(el=>el.textContent==='画布').click();
+      await new Promise(r=>requestAnimationFrame(r));
+      const part=document.querySelector('[aria-label="调整画布"]');
+      if(!part?.checkVisibility())throw Error('Canvas preferences unavailable');
+      part.value='actions'; part.dispatchEvent(new Event('change',{bubbles:true}));
+      await new Promise(r=>requestAnimationFrame(r));
       const label = [...document.querySelectorAll('.settings-menu-actions label')].find(el => el.textContent === '节点属性');
       if (!label) throw Error('Properties menu setting missing');
       const checkbox = label.querySelector('input'); checkbox.click(); await new Promise(r => setTimeout(r, 50));

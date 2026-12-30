@@ -8,7 +8,7 @@ The canvas is a real workflow engine, not a sketch pad: execution state is persi
 
 Use Shift+A or the toolbar to add nodes. The canvas supports editing, moving, connecting, deleting and arranging nodes directly.
 
-The [vector drawing plugin](../plugins/vector-editor/README.md) is enabled by default. Manage it under Settings → 常规与界面 → 更多偏好 → 侧栏与画布 → 矢量编辑器. Turning it off leaves drawings intact.
+The [vector drawing plugin](../plugins/vector-editor/README.md) is enabled by default. Under **Settings → 常规与界面 → 更多偏好 → 画布**, choose **矢量编辑器** in the **调整画布** menu. Turning it off leaves drawings intact.
 
 Settings → 常规与界面 → `帮助与教程` permanently provides the tutorial and shortcut reference. Lessons cover creating, editing and connecting nodes, canvas navigation and embedded drawing tools. Search finds lessons and shortcuts by action or key. Exercises use isolated examples; returning preserves the graph, conversation and input draft, and tutorial key presses do not modify the background canvas. Drawing shortcuts apply inside the embedded canvas node. Keyboard combinations display Ctrl or ⌘ for the current platform; mouse combinations retain Ctrl.
 
@@ -31,7 +31,7 @@ An existing agent `update_plan` plan can also be imported once from the plan car
 
 ## Cross-project task inbox
 
-Choose **任务收件箱** in the left rail to see a single list of decisions, blockers and work awaiting acceptance. Click the title to filter by status or select a project. Use ⌘F / Ctrl+F to search titles, run IDs and files. Select a task to open the reader, then expand the handoff or evidence. Use the arrows to move between tasks and Esc to return to the list. The inbox keeps project switching disabled while an agent is busy.
+Choose **任务收件箱** in the left rail to see a single list of decisions, blockers and work awaiting acceptance. Click the title to filter by status or select a project. Use ⌘F / Ctrl+F to search titles, run IDs and files. Select a task to open the reader, then expand the handoff or evidence. Opening one closes the other. Use the arrows to move between tasks and Esc to return to the list. The inbox keeps project switching disabled while an agent is busy.
 
 The inbox refreshes visible recent projects every 30 seconds while open. To refresh manually, choose **… → 刷新**. It reads goals, journals, checkpoints and saved summaries without starting recovery. It limits each project to 500 tasks or empty goals and 150 recent runs. Priorities account for urgency, distinct downstream dependants, waiting time and direct requests. CodeNode compares current file fingerprints and criterion versions across all required checks. It flags stale and incomplete evidence without rerunning any commands. Each refresh compares up to 16 standalone acceptance proofs per project.
 

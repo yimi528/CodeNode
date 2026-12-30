@@ -75,11 +75,22 @@ app.whenReady().then(async () => {
     const authorizedGoal=await js(`window.codenode.goalList(${JSON.stringify(projectRoot)})`);
     assert.equal(authorizedGoal.value.goals.find(item=>item.id===goal.value.id).autoAdvanceAuthorized,true,'the explicit desktop toggle persists in the project Goal');
     await js(`document.querySelectorAll('.goal-management-section').forEach(d=>d.open=true)`);
-    await js(`[...document.querySelectorAll('.goal-control-panel button')].find(b=>b.textContent==='确认写入项目经验').click()`);
+    const confirmExperience = async label => {
+      const item = `[...document.querySelectorAll('.goal-control-panel .goal-item')].find(el=>el.textContent.includes(${JSON.stringify(label)}))`;
+      const button = `(${item})?.querySelector('button:not(:disabled)')`;
+      await waitFor(()=>js(`${button}?.textContent==='确认写入项目经验'`),'ready to confirm '+label);
+      await js(`${button}.click()`);
+      await waitFor(()=>js(`(${item})?.textContent.includes('已确认经验') && !(${item}).querySelector('button')`),'confirmed '+label);
+    };
+    await confirmExperience('UI confirmed workflow');
     const confirmedContext = await js(`window.codenode.goalContextForRole(${JSON.stringify(projectRoot)}, ${JSON.stringify(goal.value.id)}, ${JSON.stringify(task.value.id)}, 'implement')`);
     assert.equal(confirmedContext.value.context.confirmedExperience[0].content, 'UI confirmed workflow');
     assert.equal(confirmedContext.value.context.confirmedExperience.some(item=>item.sourceRunId==='ui-generated-experience-run'),false,'generated suggestions remain hidden from implementers until explicit confirmation');
-    await js(`[...document.querySelectorAll('.goal-control-panel button')].find(b=>b.textContent==='确认写入项目经验').click()`);
+    // The generated label disappears on confirmation. Wait for both the UI and the stored context.
+    const generated = `[...document.querySelectorAll('.goal-control-panel .goal-item')].find(el=>el.textContent.includes('自动建议'))`;
+    await waitFor(()=>js(`(${generated})?.querySelector('button:not(:disabled)')?.textContent==='确认写入项目经验'`),'ready to confirm suggestion');
+    await js(`(${generated}).querySelector('button').click()`);
+    await waitFor(()=>js(`[...document.querySelectorAll('.goal-control-panel .goal-item')].filter(el=>el.textContent.includes('已确认经验')).length===2`),'both confirmations rendered');
     const confirmedGenerated = await js(`window.codenode.goalContextForRole(${JSON.stringify(projectRoot)}, ${JSON.stringify(goal.value.id)}, ${JSON.stringify(task.value.id)}, 'implement')`);
     assert.equal(confirmedGenerated.value.context.confirmedExperience.some(item=>item.sourceRunId==='ui-generated-experience-run'),true,'UI confirmation exposes the generated candidate to implementers');
     await js(`[...document.querySelectorAll('.goal-task')].find(b=>b.textContent.includes('UI Run review task')).click()`);
@@ -144,6 +155,33 @@ app.whenReady().then(async () => {
     await select('MSP 权限请求策略','workspace-write');
     await select('后端配置范围', 'project'); await select('执行后端', 'codex');
     await select('ACP 权限请求策略', 'workspace-write');
+    const connectionTab = async (name, field) => {
+      await js(`[...document.querySelectorAll('[aria-label="连接分类"] button')].find(b=>b.textContent===${JSON.stringify(name)}).click()`);
+      await waitFor(()=>js(`document.querySelector('[aria-label="' + ${JSON.stringify(field)} + '"]')?.checkVisibility()`), name);
+    };
+    assert.equal(await js(`[...document.querySelectorAll('.backend-settings-panel textarea')].some(el=>el.checkVisibility())`),false);
+    await connectionTab('会话','CodeNode 工具接入');
+    assert.equal(await js(`[...document.querySelectorAll('.backend-settings-panel textarea')].some(el=>el.checkVisibility())`),false);
+    const sessionConfig = async () => JSON.parse(await js(`document.querySelector('[aria-label="ACP 会话配置"]').value`));
+    const originalConfig = await sessionConfig();
+    await select('CodeNode 工具接入','on');
+    assert.deepEqual(await sessionConfig(),{...originalConfig,codeNodeTools:true});
+    await select('CodeNode 工具接入','off');
+    assert.deepEqual(await sessionConfig(),{...originalConfig,codeNodeTools:false});
+    await select('CodeNode 工具接入','default');
+    assert.deepEqual(await sessionConfig(),originalConfig,'return to default must remove the override');
+    await connectionTab('参数','ACP 会话配置');
+    assert.equal(await js(`document.querySelector('[aria-label="后端启动参数"]').checkVisibility()`),true);
+    const setJson = value => js(`(()=>{const input=document.querySelector('[aria-label="ACP 会话配置"]');
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,${JSON.stringify(value)});
+      input.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
+    await setJson('{');
+    await waitFor(()=>js(`!!document.querySelector('.backend-settings-panel [role="alert"]')`),'malformed JSON warning');
+    assert.equal(await js(`[...document.querySelectorAll('.backend-settings-panel button')].find(b=>b.textContent==='保存后端').disabled`),true);
+    await setJson(JSON.stringify(originalConfig));
+    await waitFor(()=>js(`!document.querySelector('.backend-settings-panel [role="alert"]')`),'valid JSON restored');
+    await connectionTab('连接','执行后端');
+    assert.equal(await js(`document.querySelector('[aria-label="ACP 权限请求策略"]').value`),'workspace-write');
     const controls = () => js(`JSON.stringify([...document.querySelectorAll('[data-testid=backend-settings] select,[data-testid=backend-settings] input')].map(n=>[n.getAttribute('aria-label'),n.value,n.disabled]))`);
     const expected = await controls();
     for (const theme of ['light', 'dark']) {

@@ -1,0 +1,97 @@
+.global-settings [hidden] { display: none !important; }
+.settings-mask {
+  /* Keep the back button and tabs still while a shorter panel replaces a long one. */
+  align-items: flex-start;
+  padding-top: clamp(14px, calc(50dvh - 230px), 26dvh);
+}
+.global-settings { width: min(540px, 100%); }
+.global-settings > header { justify-content: flex-start; gap: 8px; }
+.global-settings .settings-close { margin-left: auto; }
+.glass-theme .global-settings .settings-back {
+  display: grid; place-items: center; padding: 0; width: 30px; height: 30px;
+  border: 0; margin-left: -7px; color: var(--glass-text);
+}
+.settings-back svg { width: 19px; height: 19px; transform: rotate(180deg); }
+.glass-theme .global-settings .settings-link {
+  width: 100%; min-height: 45px; display: flex; align-items: center;
+  justify-content: space-between; text-align: left; font-size: 13px;
+  border: 0; border-bottom: 1px solid var(--glass-border); border-radius: 0; padding: 10px 3px 10px 0;
+}
+.glass-theme .global-settings .settings-link:last-child { border-bottom: none; }
+.settings-link::after {
+  content: ""; margin-right: 3px; width: 6px; height: 6px; transform: rotate(-45deg);
+  border: solid var(--glass-muted); border-width: 0 1.5px 1.5px 0;
+}
+.glass-theme .global-settings .settings-link:active { background: var(--glass-selected); }
+.global-settings :is(button,input,select,textarea):focus-visible {
+  outline: 2px solid var(--glass-accent); outline-offset: -2px;
+}
+.global-settings .settings-tabs {
+  display: flex; width: 100%; gap: 2px; padding: 3px; margin-bottom: 12px;
+  background: var(--glass-control); border-radius: 10px;
+}
+.glass-theme .global-settings .settings-tabs button {
+  flex: 1; min-width: 0; border: 0; padding: 6px 3px; font-size: 13px; line-height: 1.5;
+  color: var(--glass-muted); white-space: nowrap; border-radius: 7px;
+}
+.glass-theme .global-settings .settings-tabs button:not(:disabled):hover { color: var(--glass-text); }
+.glass-theme .global-settings .settings-tabs button[aria-pressed=true] {
+  background: var(--workbench-canvas); box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
+  color: var(--glass-text); font-weight: 600;
+}
+.global-settings .settings-detail { font-size: 13px; line-height: 1.55; }
+.global-settings .settings-detail .settings-row { min-height: 48px; }
+.global-settings .settings-detail .settings-row:last-child { border-bottom: 0; }
+.global-settings .settings-detail .settings-scope, .global-settings .settings-detail .dock-rag-note {
+  margin: 9px 0; font-size: 12px; line-height: 1.6; color: var(--glass-muted); overflow-wrap: anywhere;
+}
+.global-settings .settings-detail .backend-permission-warning { color: var(--menu-danger); }
+.global-settings .settings-detail .settings-row:has(>button) {
+  display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; border: 0;
+}
+.global-settings .settings-detail :is(input:not([type]),input[type=number],input[type=text],input[type=password],textarea,select) {
+  width: min(230px,54%); min-width: 0; padding: 6px 9px; font: inherit; color: var(--glass-text);
+  border: 1px solid var(--glass-border); border-radius: 7px; background: var(--glass-control);
+}
+.global-settings .settings-detail input[type=number] { width: 94px; text-align: right; }
+.global-settings .settings-detail .settings-row > span small { display: block; color: var(--glass-muted); }
+.global-settings .settings-detail .settings-row output { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.global-settings .settings-detail .settings-row input[type=range] { width: min(120px,26%); }
+.global-settings .settings-detail textarea { resize: vertical; min-height: 70px; }
+.global-settings .settings-reset { margin: 12px 0 0; }
+.glass-theme .global-settings .settings-reset button {
+  border: 0; color: var(--glass-muted); font-size: 12px; padding: 7px 0;
+}
+.global-settings .settings-detail .dock-rag-settings {
+  display: block; height: auto; padding: 0; overflow: visible; font-size: 13px;
+}
+.global-settings .settings-detail .dock-rag-settings label {
+  display: flex; flex-direction: row; align-items: center; justify-content: space-between;
+  gap: 10px; padding: 8px 0; min-height: 48px; border-bottom: 1px solid var(--glass-border);
+}
+.global-settings .settings-detail .dock-rag-settings .editing-toggle input[type=checkbox] {
+  width: 32px; min-height: 0; border: 0; padding: 0;
+}
+.global-settings .project-settings-heading { margin: 0; padding: 0; border: 0; font-size: 12px; }
+.global-settings .project-integration-row {
+  padding: 9px 0; margin-top: 4px; border-radius: 0; font-size: 13px;
+  border-bottom: 1px solid var(--glass-border); background: transparent;
+}
+.global-settings .project-integration-row strong { font-weight: 400; }
+.global-settings .settings-detail .settings-delay { padding-right: 44px; }
+.global-settings .settings-detail .dock-rag-actions {
+  margin-top: 12px; display: flex; justify-content: flex-end; gap: 8px;
+}
+.glass-theme .global-settings .settings-detail :is(.cost-settings-save,.editing-settings>button,.scheduling-settings>button) {
+  display: block; margin: 14px 0 0 auto;
+}
+.global-settings .settings-detail .settings-menu-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+@media (max-width: 480px) {
+  .settings-mask { padding-top: clamp(12px, calc(50dvh - 264px), 22dvh); }
+  .global-settings .settings-detail .dock-rag-settings label { min-height: 42px; padding: 6px 0; }
+  .global-settings .settings-detail .settings-row { gap: 7px; }
+  .global-settings .settings-detail .settings-delay { padding-right: 39px; }
+  .global-settings .settings-detail .settings-row input[type=range] { min-width: 42px; width: 22%; }
+  .global-settings .settings-detail .settings-tabs button { font-size: 12px; }
+  .global-settings .settings-detail .settings-row > span { min-width: 0; overflow-wrap: anywhere; }
+}

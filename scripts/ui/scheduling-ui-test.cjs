@@ -51,7 +51,7 @@ app.whenReady().then(async () => {
     await js(`window.__codenodeProject.getState().loadRoot(${JSON.stringify(root)})`);
     await wait('!!document.querySelector(".pp-input")', 'composer');
     await js(`window.__codenodeUi.getState().openSettings('execution')`);
-    await wait(`document.querySelector('[aria-label="子任务与模型请求并发上限"]')?.disabled===false`, 'global settings');await js(`document.querySelector('.settings-advanced').open=true`);
+    await wait(`document.querySelector('[aria-label="子任务与模型请求并发上限"]')?.disabled===false`, 'global settings');await js(`[...document.querySelectorAll('.cost-settings .settings-tabs button')].find(el=>el.textContent==='调度').click()`);await wait(`document.querySelector('.scheduling-settings').checkVisibility()`, 'visible scheduling settings');
     assert.equal(await js(`document.querySelector('[aria-label="子任务与模型请求并发上限"]').value`), '4');
     assert.match(await js(`document.querySelector('.scheduling-settings').textContent`), /18\/24/);
     await js(`window.__codenodeUi.getState().closeSettings()`);
@@ -60,9 +60,12 @@ app.whenReady().then(async () => {
     const state = () => js(`JSON.stringify({id:window.__codenodeSession.getState().activeId,messages:window.__codenodeSession.getState().messages,draft:document.querySelector('.pp-input').value,model:document.querySelector('.model-connection-trigger').title,navigation:window.__codenodeUi.getState().navigationOpen,sideOpen:window.__codenodeUi.getState().sideOpen,sideTab:window.__codenodeUi.getState().sideTab})`);
     const before = await state();
     await js(`window.__codenodeUi.getState().openSettings('execution')`);
-    await wait(`document.querySelector('[aria-label="子任务与模型请求并发上限"]')?.disabled===false`, 'loaded settings');await js(`document.querySelector('.settings-advanced').open=true`);
+    await wait(`document.querySelector('[aria-label="子任务与模型请求并发上限"]')?.disabled===false`, 'loaded settings');await js(`[...document.querySelectorAll('.cost-settings .settings-tabs button')].find(el=>el.textContent==='调度').click()`);await wait(`document.querySelector('.scheduling-settings').checkVisibility()`, 'visible scheduling settings');
     const labels = ['子任务与模型请求并发上限', '每次运行子任务上限', '单批子任务上限', '子任务配额预警百分比', '单任务尝试上限（含首次）', '每次运行尝试上限（含首次）'];
     for (let index = 0; index < labels.length; index++) {
+      if (index === 3) await js(`(()=>{const group=document.querySelector('[aria-label=调度项目]');group.value='retry';group.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+      await wait(`document.querySelector('[aria-label="' + ${JSON.stringify(labels[index])} + '"]').checkVisibility()`, labels[index]);
+      assert.equal(await js(`[...document.querySelectorAll('.scheduling-settings input')].filter(el=>el.checkVisibility()).length`),3);
       await js(`(()=>{const input=document.querySelector('[aria-label="'+${JSON.stringify(labels[index])}+'"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(String([6, 28, 8, 80, 2, 50][index]))});input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
       await sleep(30);
     }
@@ -77,7 +80,7 @@ app.whenReady().then(async () => {
     assert.equal(agent.loadConfig(otherProject).subagent.maxConcurrentTasks, 6);
     assert.deepEqual((await js(`window.codenode.agentConfig(${JSON.stringify(otherProject)})`)).scheduling, expected);
     await js(`window.__codenodeUi.getState().closeSettings();window.__codenodeUi.getState().openSettings('execution')`);
-    await wait(`document.querySelector('[aria-label="每次运行子任务上限"]')?.value==='28'`, 'reopen persistence');await js(`document.querySelector('.settings-advanced').open=true`);
+    await wait(`document.querySelector('[aria-label="每次运行子任务上限"]')?.value==='28'`, 'reopen persistence');await js(`[...document.querySelectorAll('.cost-settings .settings-tabs button')].find(el=>el.textContent==='调度').click()`);await wait(`document.querySelector('.scheduling-settings').checkVisibility()`, 'visible scheduling settings');
     const themes = [];
     for (const theme of ['light', 'dark']) {
       await js(`if(window.__codenodeUi.getState().theme!==${JSON.stringify(theme)})window.__codenodeUi.getState().toggleTheme()`);

@@ -31,9 +31,8 @@ export default function AgentExecutionSettings() {
     finally { setBusy(false); }
   };
   return <div className="agent-execution-settings">
-    <h3>Agent 执行</h3>
     <label className="settings-row"><span>普通工具自动执行</span><input aria-label="普通工具自动执行" type="checkbox" checked={automatic} disabled={!root || busy || streaming} onChange={event => void save(event.target.checked)} /></label>
-    <p className="settings-scope">文件读写、创建和编辑画布无需逐次确认；高风险、工作树等操作保留审批。设置应用于当前项目，昼夜共用。</p>
+    <p className="settings-scope">开启后，当前项目的文件读写和画布编辑可自动执行。高风险操作和工作树操作仍需审批。</p>
     {message && <p className="settings-scope" role="status">{message}</p>}
   </div>;
 }

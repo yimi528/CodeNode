@@ -33,11 +33,16 @@ app.whenReady().then(async()=>{
       window.__codenodeUi.getState().openSettings('editing');
       const checkbox=await wait(()=>document.querySelector('.editing-settings input[aria-label="自动执行局部校验"]'));
       await new Promise(resolve=>setTimeout(resolve,200));
-      if(checkbox.checked)checkbox.click();
+      [...document.querySelectorAll('.editing-settings .settings-tabs button')].find(el=>el.textContent==='自动校验').click();
+      await wait(()=>checkbox.checkVisibility());
+      if(!checkbox.checked)checkbox.click();
       const number=document.querySelector('.editing-settings input[aria-label="单项校验超时"]');
+      await wait(()=>number.checkVisibility());
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(number,'23');number.dispatchEvent(new Event('input',{bubbles:true}));
       await new Promise(resolve=>setTimeout(resolve,100));
-      document.querySelector('.editing-settings button').click();
+      checkbox.click();
+      await wait(()=>!number.checkVisibility());
+      document.querySelector('.editing-settings > button').click();
       await wait(()=>document.querySelector('.editing-settings [role="status"]')?.textContent.includes('已保存'));
       const saved=await window.codenode.agentConfig(${JSON.stringify(root)});
       const model=await window.codenode.modelsList();
@@ -63,7 +68,7 @@ app.whenReady().then(async()=>{
       assert.equal(result.theme,theme);assert.equal(result.activeId,setup.activeId);assert.equal(result.modelId,setup.modelId);assert.equal(result.draft,setup.draft);
       assert.equal(result.navigation,setup.navigation);assert.equal(result.side,setup.side);assert.equal(result.card,setup.card);
       themes.push(result);
-      const visible=await win.webContents.executeJavaScript(`(()=>{const panel=document.querySelector('.editing-settings');const checkbox=panel.querySelector('input[type="checkbox"]');return panel.getBoundingClientRect().height>0&&checkbox.getBoundingClientRect().width<30;})()`);
+      const visible=await win.webContents.executeJavaScript(`(()=>{const panel=document.querySelector('.editing-settings');const checkbox=panel.querySelector('input[type="checkbox"]');return panel.getBoundingClientRect().height>0&&checkbox.getBoundingClientRect().width===32 && checkbox.getBoundingClientRect().height===18;})()`);
       assert.equal(visible,true,'Settings and compact checkbox controls are rendered');
     }
     assert.deepEqual(themes[0].controls,themes[1].controls,'Themes share controls and saved values');

@@ -33,7 +33,15 @@ app.whenReady().then(async () => {
     // Simulate an existing project containing a vector node, with its original v2 storage key.
     await js(`window.__codenodeStore.getState().load([{id:'legacy',type:'vector',position:{x:100,y:100},data:{label:'旧绘图',width:1040,height:640,mode:'design'}}],[]);window.__codenodeStore.getState().setSelectedIds(['legacy']);`);
     await wait(`!!document.querySelector('[data-testid="vector-plugin-placeholder"]')`,'legacy placeholder');
-    await js(`window.__codenodeUi.getState().openSettings('layout')`);
+    const openVectorSettings=async()=>{
+      await js(`window.__codenodeUi.getState().openSettings('layout')`);
+      await wait(`!!document.querySelector('[aria-label="偏好分类"]')`, 'preference sections');
+      await js(`[...document.querySelectorAll('[aria-label="偏好分类"] button')].find(b=>b.textContent==='画布').click()`);
+      await wait(`document.querySelector('[aria-label="调整画布"]')?.checkVisibility()`, 'canvas preferences');
+      await js(`(()=>{const part=document.querySelector('[aria-label="调整画布"]');part.value='vector';part.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+      await wait(`document.querySelector('.vector-plugin-card')?.checkVisibility()`, 'plugin appears on demand');
+    };
+    await openVectorSettings();
     await wait(`!!document.querySelector('[aria-label="矢量编辑器插件"]')`,'plugin management');
     await js(`document.querySelector('[aria-label="启用矢量编辑器"]').click()`);
     await wait(`typeof window.__codenodeVectorNode==='function'`,'plugin loaded');
@@ -42,7 +50,7 @@ app.whenReady().then(async () => {
     await js(`(()=>{const s=window.__codenodeVectorNode('legacy').getState();s.addFromPreset('rectangle', {x:0,y:0});s.saveProject()})()`);
     const documentBefore = await js(`JSON.stringify(window.__codenodeVectorNode('legacy').getState().objects)`);
     const graphBefore = await js(`JSON.stringify(window.__codenodeStore.getState().nodes.map(({id,type,data,position})=>({id,type,data,position})))`);
-    await js(`window.__codenodeUi.getState().openSettings('layout')`);
+    await openVectorSettings();
     await wait(`!!document.querySelector('[aria-label="停用矢量编辑器"]')`,'disable control');
     await js(`document.querySelector('[aria-label="停用矢量编辑器"]').click();window.__codenodeUi.getState().closeSettings()`);
     await wait(`!document.querySelector('[data-testid="vector-node"]') && !!document.querySelector('[data-testid="vector-plugin-placeholder"]')`,'plugin disabled');
@@ -66,8 +74,7 @@ app.whenReady().then(async () => {
     await js(`window.__codenodeUi.getState().updatePreferences({vectorEditorEnabled:true})`);
     await wait(`typeof window.__codenodeVectorNode==='function' && window.__codenodeVectorNode('legacy').getState().ready`,'storage restored');
     assert.equal(await js(`JSON.stringify(window.__codenodeVectorNode('legacy').getState().objects)`),documentBefore);
-    await js(`window.__codenodeUi.getState().openSettings('layout')`);await wait(`!!document.querySelector('[aria-label="矢量编辑器插件"]')`,'plugins screenshot');
-    await js(`document.querySelector('.vector-plugin-card').closest('details').open=true`);
+    await openVectorSettings();await wait(`!!document.querySelector('[aria-label="矢量编辑器插件"]')`,'plugins screenshot');
     await sleep(250);
     assert.equal(await js(`(()=>{const r=document.querySelector('[aria-label="矢量编辑器插件"]').getBoundingClientRect();return r.width>280 && r.right<=innerWidth})()`),true,'desktop plugin card must fit');
     fs.writeFileSync(path.join(project,'plugins-desktop.png'),(await win.webContents.capturePage()).toPNG());

@@ -23,7 +23,6 @@ import ResumePlanNotice from './ResumePlanNotice';
 import HoverPopover from './HoverPopover';
 import ModelPicker from './ModelPicker';
 import ModelConnectionControl from './ModelConnectionControl';
-import { agentLabel } from '../../lib/agentLabel';
 import ApprovalPicker from './ApprovalPicker';
 import ExternalModelPicker from './ExternalModelPicker';
 import { CanvasIcon } from '../CanvasIcons';
@@ -155,24 +154,30 @@ function PromptComposer({ editRef, requestHostRef, runningElsewhere }: { editRef
   const [agentSettings, setAgentSettings] = useState<{
     scope: string;
     backend?: AgentBackendSettings;
+    reportedModel?: string;
+    defaultModel?: string;
     fullAccessLocked?: boolean;
   }>();
   const settings = agentSettings?.scope === scope ? agentSettings : undefined;
   const externalBackend = settings?.backend?.backend || 'builtin';
-  const followLabel = `跟随 ${agentLabel(externalBackend)}`;
   const [choices, setChoices] = useState<{ scope: string; backend: string; values: ComposerOverrides }>();
   const overrides = choices?.scope === scope && choices.backend === externalBackend ? choices.values : undefined;
   const choose = (values: ComposerOverrides) => setChoices({ scope, backend: externalBackend, values: { ...overrides, ...values } });
+  const streaming = useSessionStore(s => s.streaming);
   useEffect(() => {
     let alive = true;
     const refresh = () => {
       void window.codenode?.agentConfig(projectRoot,activeSessionId,conversationId).then(config => {
-        if (alive) setAgentSettings({ scope, backend: config.backend?.sessionSettings || config.backend?.settings, fullAccessLocked: config.fullAccessLocked });
+        if (alive) setAgentSettings({
+          scope, backend: config.backend?.sessionSettings || config.backend?.settings,
+          reportedModel: config.backend?.reportedModel, defaultModel: config.backend?.defaultModel,
+          fullAccessLocked: config.fullAccessLocked,
+        });
       }).catch(() => { if (alive) setAgentSettings(undefined); });
     };
     refresh(); window.addEventListener('codenode-backend-settings', refresh);
     return () => { alive = false; window.removeEventListener('codenode-backend-settings', refresh); };
-  }, [projectRoot, activeSessionId, conversationId, scope]);
+  }, [projectRoot, activeSessionId, conversationId, scope, streaming]);
   useEffect(() => {
     const closePicker = (event: Event) => {
       document.querySelectorAll<HTMLDetailsElement>('.composer-picker[open]').forEach(picker => {
@@ -191,7 +196,6 @@ function PromptComposer({ editRef, requestHostRef, runningElsewhere }: { editRef
   const [dragOver, setDragOver] = useState(false);
   // #7：`sending` 是派生值（inflight.size() > 0），不再是可被并发覆盖的单值全局标志
   const sending = useSending();
-  const streaming = useSessionStore((s) => s.streaming);
   const models = useUsageStore((s) => s.models);
   const modelId = useUsageStore((s) => s.modelId);
   const loadModels = useUsageStore((s) => s.loadModels);
@@ -487,14 +491,14 @@ function PromptComposer({ editRef, requestHostRef, runningElsewhere }: { editRef
             policyLocked={!!settings?.fullAccessLocked}
             protocolApprovals={(backendConfig.permissionEnforcement as Record<string, string>)[externalBackend] !== 'unavailable'}
             onChange={approvalMode => choose({ approvalMode })} />
-          <ModelConnectionControl key={`${scope}:${externalBackend}`} backend={settings?.backend?.backend || 'builtin'}
-            busy={busy || projectChanging || !settings}
-            label={externalBackend === 'builtin' ? model?.label || '配置模型' : overrides?.externalModel || settings?.backend?.model || followLabel}>
-            {externalBackend === 'builtin' ? <ModelPicker busy={busy || projectChanging} /> :
-              settings?.backend && <ExternalModelPicker followLabel={followLabel} key={`${scope}:${externalBackend}`} settings={settings.backend} root={projectRoot}
-                model={overrides?.externalModel ?? settings.backend.model} busy={busy || projectChanging} canList={isAcp}
-                onChange={value => choose({ externalModel: value })} />}
-          </ModelConnectionControl>
+          {settings?.backend && externalBackend !== 'builtin' ?
+            <ExternalModelPicker key={`${scope}:${externalBackend}`} settings={settings.backend} root={projectRoot}
+              model={overrides?.externalModel ?? settings.backend.model} reportedModel={settings.reportedModel}
+              defaultModel={settings.defaultModel} busy={busy || projectChanging} canList={isAcp}
+              onChange={value => choose({ externalModel: value })} /> :
+            <ModelConnectionControl key={scope} busy={busy || projectChanging || !settings} label={model?.label || '配置模型'}>
+              <ModelPicker busy={busy || projectChanging} />
+            </ModelConnectionControl>}
           <button type="button" className="composer-voice" aria-label="语音输入" title="语音输入"
             disabled={inputDisabled} onClick={() => void dictate()}>
             <CanvasIcon name="microphone" />
